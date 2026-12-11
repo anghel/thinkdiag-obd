@@ -393,7 +393,10 @@ async function ecuVin(){if(!elm.can)return null;
    if(m){const s=String.fromCharCode(...m.slice(p.length)).replace(/[^A-HJ-NPR-Z0-9]/gi,'').toUpperCase();if(s.length>=17&&!/^(.)\1+$/.test(s))return s.slice(-17)}}}
  catch(e){log('!',e.message)}finally{await modClose()}return null}
 /* does anything answer at the current address? tester present, then default session */
-async function alive(){for(const r of ['3E00','1001']){const ms=await elm.req(r,3000);if(ms.some(m=>m[0]===0x7E||m[0]===0x50||(m[0]===0x7F&&(m[1]===0x3E||m[1]===0x10))))return true}return false}
+async function alive(){
+ const s=await elm.req('1003',2500);if(s.some(m=>m[0]===0x50||(m[0]===0x7F&&m[1]===0x10)))return true;
+ const t=await elm.req('3E00',1500);if(t.some(m=>m[0]===0x7E||(m[0]===0x7F&&m[1]===0x3E)))return true;
+ return s.some(m=>m[0]===0x50||m[0]===0x7F)}
 /* brand from addresses only one brand uses */
 const SIGS=[['psa','6A8','688','engine'],['psa','752','652','BSI'],['vw','710','77A','gateway'],['vw','713','77D','ABS'],['kia','7D1','7D9','ABS/ESC'],['kia','7A0','7A8','body control'],['ford','760','768','ABS'],['ford','726','72E','body control'],['renault','745','765','UCH body computer'],['renault','752','772','airbag']];
 async function fingerprint(){if(!elm.can)return null;let hit=null;
@@ -543,9 +546,9 @@ async function modIdent(kind){const id=[];
  if(kind!=='KWP2000')for(const [d,n] of [['F190','VIN'],['F197','System name'],['F187','Part number'],['F188','ECU software number'],['F189','Software version'],['F195','Software'],['F191','Hardware'],['F150','Name / version'],['F18C','Serial'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
  if(!id.length&&brand().kwp){if(brand().ext){const m=await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))]);return id}const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))])}
  return id}
-async function modDtcs(kind){const recs=[],add=(code,ftb,st,kwp)=>{const o=recs.find(r=>r.code===code&&r.ftb===ftb);if(o)o.st|=st;else recs.push(kwp?{code,ftb,st,kwp}:{code,ftb,st})};
+async function modDtcs(kind){const recs=[],add=(code,ftb,st,kwp,raw)=>{const o=recs.find(r=>r.code===code&&r.ftb===ftb);if(o){o.st|=st}else recs.push(Object.assign({code,ftb,st},kwp?{kwp}:{},raw?{raw}:{}))};
  const u=kind!=='KWP2000'&&(await rq('1902FF',0x59)||await rq('19020C',0x59)||await rq('190208',0x59));
- if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)add(dtc(a,b),f,st)}return recs}
+ if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)add(dtc(a,b),f,st,false,[a,b,f])}return recs}
  if(brand().kwp){const psa=$('brand').value==='psa',k=await rq(psa?'1800FF00':'1802FF00',0x58)||(!psa&&await rq('1800FF00',0x58));if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)add(dtc(r[i],r[i+1]),null,r[i+2],true)}}
  return recs}
 let busy=false,stopFind=false;
@@ -555,7 +558,12 @@ const modSummary=m=>{if(!m.present)return m.error?'timed out':'no reply';const f
 const readModule=()=>withMod(async o=>{const [n,tx,rx]=curMod();o.innerHTML=`<p class="note">Opening ${esc(n)}…</p>`;
  const kind=await modOpen(tx,rx);if(!kind){R.modules[n]={tx,rx,present:false};o.innerHTML=`<p class="note">${esc(n)}: no reply at ${tx}/${rx}. Not fitted, wrong car brand selected, or other IDs on this model: try Find all modules.</p>`;return}
  const id=await modIdent(kind),recs=await modDtcs(kind);R.modules[n]={tx,rx,kind,present:true,ident:Object.fromEntries(id),dtcs:recs,time:new Date().toISOString()};
- o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${codeTable(recs)}`});
+ const snap=await modSnaps(kind,recs);
+ o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${codeTable(recs)}${snap}`});
+async function modSnaps(kind,recs){if(kind==='KWP2000')return'';let out='';
+ for(const r of recs.filter(isFault)){if(!r.raw)continue;
+  try{const m=await rq('1904'+r.raw.map(hx).join('')+'FF',0x59);if(m&&m.length>5){const data=m.slice(5);if(data.length)out+=`<p class="mono"><b>${esc(fullCode(r))}</b> — ${esc(hex(data))}</p>`}}catch(e){}}
+ return out?`<details><summary>Freeze-frame / snapshot data</summary>${out}<p class="note">Raw snapshot bytes the module stored when each fault was set. The layout is manufacturer-specific; this is the data a dealer tool decodes into named values.</p></details>`:''}
 async function clearOne(tx,rx){const kind=await modOpen(tx,rx);if(!kind)return'no reply';const ms=await elm.req(kind==='KWP2000'?'14FF00':'14FFFFFF',8000);
  if(ms.some(m=>m[0]===0x54))return'ok';const n=ms.find(m=>m[0]===0x7F);return n&&n[2]===0x22?'conditions':'refused'}
 const CLEARMSG={ok:'codes cleared','no reply':'no reply',conditions:'refused: stop the engine, press Start once without the brake (ignition on), and try again',refused:'the module did not confirm the clear (it may need a security unlock)'};
@@ -580,7 +588,7 @@ const h3=n=>n.toString(16).toUpperCase().padStart(3,'0');
 const foundKey=()=>'td-found-'+(R.car.vin||$('brand').value);
 function loadFound(){try{return JSON.parse(localStorage.getItem(foundKey())||'[]')}catch(e){return[]}}
 function saveFound(f){try{localStorage.setItem(foundKey(),JSON.stringify(f))}catch(e){}}
-function allMods(){const base=brand().mods,f=loadFound();return[...base.filter(b=>!f.length||f.some(x=>x[1]===b[1])),...f.filter(x=>!base.some(b=>b[1]===x[1]))]}
+function allMods(){const base=brand().mods,f=loadFound();return[...base,...f.filter(x=>!base.some(b=>b[1]===x[1]))]}
 const candidates=()=>CAT.candidates($('brand').value);
 async function discover(progress){const found=[],list=candidates(),ext=!!brand().ext;
  if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
@@ -594,7 +602,7 @@ async function discover(progress){const found=[],list=candidates(),ext=!!brand()
    catch(e){log('! skip',h3(tx),e.message)}}}
  finally{elm.ext=null;for(const c of [...(ext?['ATCEA','ATFCSM0']:[]),'ATCRA','ATAT1','ATST32','ATSH7DF'])try{await elm.at(c)}catch(e){}}
  return found}
-async function findCore(status){const found=await discover((tx,n,i,t)=>status(`Searching module addresses: ${Math.round(100*i/t)}% (${brand().ext?hx(tx):h3(tx)})… ${n} found so far. Keep the ignition on; this takes 2–3 minutes.`));
+async function findCore(status){const found=await discover((tx,n,i,t)=>status(`Searching module addresses: ${Math.round(100*i/t)}% (${brand().ext?hx(tx):h3(tx)})… ${n} found so far. Engine running wakes the most modules; this takes 2–3 minutes.`));
  if(stopFind&&!found.length)return[];
  const base=brand().mods,list=[];
  for(const f of found){const k=base.find(b=>b[1]===f.tx);if(k){list.push([k[0],f.tx,f.rx]);continue}
@@ -603,6 +611,7 @@ async function findCore(status){const found=await discover((tx,n,i,t)=>status(`S
  if(!stopFind){saveFound(list);R.car.searched=true;fillMods()}
  return list}
 async function findModules(){if(busy){stopFind=true;$('bFind').textContent='Stopping…';return}
+ if(!await ask('Find all modules','Turn the ignition fully ON — and to find the most modules, start the engine and let it idle. Many control units (parking aid, comfort, cameras, sometimes the airbag) stay asleep with the ignition off and will not answer. Warning lights may flash on the dash while the app talks to each unit — that is normal during a scan. Takes 2–3 minutes; keep the phone near the car.','Start search','Cancel'))return;
  busy=true;stopFind=false;const o=$('psaOut'),b=$('bFind');b.textContent='Stop search';
  try{if(live)$('bLive').click();const st=t=>o.innerHTML=`<p class="note">${esc(t)}</p>`;
   const list=await findCore(st);
