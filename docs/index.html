@@ -63,6 +63,20 @@ details{margin:2px 0 14px}summary{cursor:pointer;color:var(--mute);font-size:14p
 .an p{margin:0;grid-column:2;color:var(--mute);font-size:15px}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:13px}}
 label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+fieldset.pick{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px}
+fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:0 12px;min-height:36px;font-size:14px;color:var(--ink);cursor:pointer;background:var(--panel)}
+.chip input{min-height:0;margin:0;accent-color:var(--acc)}
+.chip:has(input:checked){border-color:var(--acc)}
+.chart{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 0 0;margin:0 0 12px;touch-action:pan-y}
+.chart canvas{display:block;width:100%}
+.cell small{display:block;color:var(--mute);font:12px 'Geist Mono',monospace;text-align:right}
+.cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin:8px 0 16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card h3{font-size:16px;margin:0 0 4px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card p{margin:4px 0;font-size:14px;color:var(--mute)}.card p.how{color:var(--ink)}
+.card button{margin-top:6px;min-height:38px}
+.big{font:700 clamp(30px,8vw,46px)/1.1 'Geist Mono',monospace;margin:6px 0}
 @media(prefers-reduced-motion:no-preference){.needle{transition:transform .5s cubic-bezier(.3,.7,.3,1)}}
 @media(max-width:600px){.gauges{gap:8px}.status{font-size:13px}}
 </style>
@@ -71,13 +85,13 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
 <body>
 <div class="wrap">
   <h1>ThinkDiag OBD reader</h1>
-  <p class="sub">For the ThinkDiag TKD01 over Bluetooth, Peugeot/Citroën and VW group, per module. Chrome on Android, ignition on.</p>
+  <p class="sub">For the ThinkDiag TKD01 over Bluetooth: Peugeot/Citroën, VW group, Kia/Hyundai, BMW/MINI, Renault/Dacia and Ford, per module. Chrome on Android, ignition on.</p>
 
   <div class="bar">
     <button class="pri" id="bConnect">Connect ThinkDiag</button>
     <button id="bDemo">Demo car</button>
     <button id="bDisc" disabled>Disconnect</button>
-    <label>Car <select id="brand"><option value="psa">Peugeot / Citroën</option><option value="vw">VW / Audi / Skoda / Seat</option></select></label>
+    <label>Car <select id="brand"></select></label>
     <label>Protocol <select id="proto"><option value="0">Auto</option><option value="6">CAN 11bit 500k (most 2008+ cars)</option><option value="5">KWP fast init (older)</option><option value="3">ISO 9141-2 (older)</option></select></label>
   </div>
 
@@ -89,12 +103,21 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
     <button role="tab" data-t="live" aria-selected="true">Live data</button>
     <button role="tab" data-t="codes">Trouble codes</button>
     <button role="tab" data-t="psa">Modules</button>
+    <button role="tab" data-t="svc">Service</button>
+    <button role="tab" data-t="tst">Tests</button>
     <button role="tab" data-t="rep">Report</button>
     <button role="tab" data-t="log">Adapter log</button>
   </div>
 
   <section id="t-live">
-    <div class="bar"><button id="bLive" disabled>Start live</button><span class="note" id="liveInfo">Connect first.</span></div>
+    <div class="bar"><button id="bLive" disabled>Start live</button><button id="bPause">Pause graph</button>
+      <label>Window <select id="win"><option value="30">30 s</option><option value="60" selected>1 min</option><option value="300">5 min</option></select></label>
+      <span class="note" id="liveInfo">Connect first.</span></div>
+    <details id="pickBox"><summary id="pickSum">Choose sensors</summary>
+      <div class="bar"><button id="sDef">Default</button><button id="sAll">All</button><button id="sNone">None</button></div>
+      <fieldset class="pick" id="pick"><legend>Each ticked sensor gets its own graph lane. Fewer sensors = faster updates.</legend></fieldset>
+    </details>
+    <div class="chart" id="chartBox"><canvas id="chart" role="img" aria-label="Live sensor graph"></canvas></div>
     <div class="grid" id="liveGrid"></div>
   </section>
 
@@ -116,8 +139,18 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
       <button id="bScan" disabled>Scan all modules</button>
       <button id="bFind" disabled>Find all modules</button>
     </div>
-    <p class="note" id="modNote">Experimental: talks to each control unit on CAN by its own IDs, UDS first (KWP2000 fallback on Peugeot). IDs marked “?” are unconfirmed; “Find all modules” tries every diagnostic address (2–3 minutes) and remembers what it finds for this car. VW: 2013+ (MQB, UDS); older VWs use TP2.0, which this adapter mode cannot reach.</p>
+    <p class="note" id="modNote">Experimental: talks to each control unit on CAN by its own IDs, UDS first (KWP2000 fallback). IDs marked “?” are unconfirmed; “Find all modules” tries every diagnostic address for the chosen brand (2–3 minutes) and remembers what it finds for this car. See the Service tab for how much of your model this adapter can reach (older VWs use TP2.0, older Fords put body modules on MS-CAN, BMW/MINI need CAN extended addressing).</p>
     <div id="psaOut"></div>
+  </section>
+
+  <section id="t-svc" hidden>
+    <div class="bar"><label>Model <select id="model"></select></label><label>Engine <select id="engine"></select></label></div>
+    <div id="carOut"></div>
+  </section>
+
+  <section id="t-tst" hidden>
+    <div class="cards" id="testList"></div>
+    <div id="tstOut"></div>
   </section>
 
   <section id="t-rep" hidden>
@@ -146,6 +179,7 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
 
 <div class="dlg" id="dlg"><div><h2 id="dlgT" style="margin-top:0"></h2><p class="note" id="dlgM"></p><div class="bar"><button id="dlgNo">Cancel</button><button class="pri" id="dlgYes">Clear codes</button></div></div></div>
 
+<script src="catalog.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -196,33 +230,55 @@ const SIMCARS={
   '7E1':{id:{F197:'DSG 0D9',F187:'0D9300012C'},dtc:''},'713':{id:{F197:'ESP MQB',F187:'5Q0907379Q'},dtc:''},
   '715':{id:{F197:'Airbag VW8',F187:'5Q0959655BJ'},dtc:'80 01 00 08'},'70E':{id:{F197:'BCM MQB',F187:'5Q0937084CQ'},dtc:''},
   '714':{id:{F197:'KOMBI',F187:'5G0920740B'},dtc:'90 4C 29 09 00 63 1C 40'},'710':{id:{F197:'GW MQB',F187:'5Q0907530AA'},dtc:'C1 55 00 08'},
-  '712':{id:{F197:'EPS ZFLS',F187:'5Q1909144R'},dtc:''}}}};
+  '712':{id:{F197:'EPS ZFLS',F187:'5Q1909144R'},dtc:''}}},
+ kia:{name:'Demo Kia Sportage 1.6 CRDi',vin:'U5YPG81ABML123456',mods:{
+  '7E0':{id:{F190:'U5YPG81ABML123456',F187:'39101-2U750',F195:'U2 1.6 CRDi'},dtc:'24 63 00 08'},'7E1':{id:{F187:'95440-2F100'},dtc:''},
+  '7D1':{id:{F187:'58910-F1100',F195:'ESC MGH-100'},dtc:'40 35 00 09'},'7A0':{id:{F187:'95400-F1020'},dtc:''},
+  '770':{id:{F187:'91950-F1110'},dtc:''},'7C6':{id:{F187:'94003-F1000'},dtc:''},'7B3':{id:{F187:'97250-F1100'},dtc:''}}},
+ bmw:{name:'Demo BMW 320d (F30)',vin:'WBA8E1105GK123456',mods:{
+  '12':{id:{F190:'WBA8E1105GK123456',F187:'8580374',F150:'DDE 7.31'},dtc:'24 63 00 08'},'18':{id:{F187:'8693701'},dtc:''},
+  '29':{id:{F187:'6884421',F150:'DSC MK100'},dtc:'40 35 00 09'},'40':{id:{F187:'9389060',F150:'FEM_BODY'},dtc:''},
+  '60':{id:{F187:'9364790',F150:'KOMBI'},dtc:'C1 55 00 08'},'01':{id:{F187:'9388955'},dtc:''},'10':{id:{F187:'9388958',F150:'ZGW'},dtc:''}}},
+ renault:{name:'Demo Renault Clio IV 1.5 dCi',vin:'VF15R0J0H49123456',mods:{
+  '7E0':{id:{F190:'VF15R0J0H49123456',F187:'237100317R',F195:'K9K EDC17C42'},dtc:'24 63 00 08 03 80 00 08'},'745':{id:{F187:'284B19456R',F195:'UCH X98'},dtc:'C1 40 00 08'},
+  '752':{id:{F187:'985106849R'},dtc:''},'740':{id:{F187:'476604281R'},dtc:'40 35 00 09'},'743':{id:{F187:'248109435R'},dtc:''},'742':{id:{F187:'488102935R'},dtc:''}}},
+ ford:{name:'Demo Ford Focus Mk4 1.0 EcoBoost',vin:'WF0NXXGCHNKA12345',mods:{
+  '7E0':{id:{F190:'WF0NXXGCHNKA12345',F188:'JX6A-12A650-AFB'},dtc:'03 00 00 08'},'760':{id:{F188:'JX61-2D053-BK'},dtc:'40 35 00 09'},
+  '737':{id:{F188:'JX7T-14B321-AC'},dtc:''},'720':{id:{F188:'JX7T-10849-FFD'},dtc:''},'726':{id:{F188:'JX6T-14F014-CEL'},dtc:'C1 55 00 08'},
+  '730':{id:{F188:'JX61-3F964-AJ'},dtc:''},'716':{id:{F188:'JX7T-14F642-AC'},dtc:''}}}};
 const frames=p=>{const h=a=>hex(a);if(p.length<=7)return[h(p)];const o=[p.length.toString(16).padStart(3,'0').toUpperCase(),'0:'+h(p.slice(0,6))];let r=p.slice(6),n=1;while(r.length){const f=r.slice(0,7);while(f.length<7)f.push(0);o.push((n%16).toString(16).toUpperCase()+':'+h(f));r=r.slice(7);n++}return o};
+/* BMW extended addressing: every frame starts with the tester address F1, then the ISO-TP byte */
+const extFrames=p=>{if(p.length<=6)return['F1 '+hex([p.length,...p])];const o=['F1 '+hex([0x10|p.length>>8,p.length&255,...p.slice(0,5)])];let r=p.slice(5),n=1;while(r.length){const f=r.slice(0,6);while(f.length<6)f.push(0);o.push('F1 '+hex([0x20|n%16,...f]));r=r.slice(6);n++}return o};
 const hb=s=>s.split(' ').map(x=>parseInt(x,16));
 const asc=s=>[...s].map(c=>c.charCodeAt(0));
 class SimLink extends Link{
- async open(){this.t0=Date.now();this.hdr=0x7DF;this.cleared=false;this.car=SIMCARS[$('brand').value];this.mods=JSON.parse(JSON.stringify(this.car.mods));return this.car.name}
+ async open(){this.t0=Date.now();this.hdr=0x7DF;this.ea=null;this.cleared=false;this.key=$('brand').value;this.car=SIMCARS[this.key]||SIMCARS.psa;this.mods=JSON.parse(JSON.stringify(this.car.mods));return this.car.name}
  pid(p){const t=(Date.now()-this.t0)/1000,rpm=850+1400*(.5+.5*Math.sin(t/3)),sp=Math.max(0,55+45*Math.sin(t/7)),k=(rpm-850)/1400,w2=v=>[(v>>8)&255,v&255];
-  const v={0x04:[25+30*k|0],0x05:[Math.min(90,20+t*2)+40|0],0x0B:[100+80*k|0],0x0C:w2(rpm*4|0),0x0D:[sp|0],0x0F:[68],0x10:w2((5+rpm/60)*100|0),0x11:[15+60*k|0],0x1F:w2(t|0),0x21:[0,42],0x23:w2((30000+60000*k)/10|0),0x2F:[158],0x31:[1,44],0x33:[101],0x42:w2(14150+50*Math.sin(t)|0),0x46:[52],0x5C:[Math.min(95,15+t*1.5)+40|0]};
+  const v={0x04:[25+30*k|0],0x05:[Math.min(90,20+t*2)+40|0],0x06:[128+6*Math.sin(t/2)|0],0x07:[131],0x0B:[100+80*k|0],0x0C:w2(rpm*4|0),0x0D:[sp|0],0x0E:[140+20*k|0],0x0F:[68],0x10:w2((5+rpm/60)*100|0),0x11:[15+60*k|0],0x1F:w2(t|0),0x21:[0,42],0x23:w2((30000+60000*k)/10|0),0x2F:[158],0x31:[1,44],0x33:[101],0x42:w2(14150+50*Math.sin(t)|0),0x46:[52],0x49:[40+150*k|0],0x5C:[Math.min(95,15+t*1.5)+40|0],0x7A:[1,...w2(300+900*k|0),0,0,0,0],0x7C:[1,...w2((250+300*k+40)*10|0),0,0,0,0,0,0]};
   if(v[p])return v[p];
-  if(p%32===0){let m=0;for(const q of [...Object.keys(v).map(Number),1,0x20,0x40])if(q>p&&q<=p+32)m+=2**(32-(q-p));return m?[m/2**24&255,m/2**16&255,m/2**8&255,m&255]:null}
-  if(p===1)return this.cleared?[0,7,0xE5,0]:[0x82,7,0xE5,0];return null}
+  if(p%32===0){let m=0;for(const q of [...Object.keys(v).map(Number),1,0x20,0x40,0x60])if(q>p&&q<=p+32)m+=2**(32-(q-p));return m?[m/2**24&255,m/2**16&255,m/2**8&255,m&255]:null}
+  if(p===1)return this.cleared?[0,7,0xE5,0]:[0x82,0x0F,0xE3,0x40];return null}
  answer(c){c=c.toUpperCase().replace(/ /g,'');
-  if(c==='ATZ')return['','ELM327 v1.5'];if(c==='ATI')return['ELM327 v1.5 (demo)'];if(c==='ATRV')return['14.2V'];if(c==='ATDPN')return['A6'];
-  if(c.startsWith('ATCRA')){this.cra=c.length>5?parseInt(c.slice(5),16):null;return['OK']}if(c==='ATH1'||c==='ATH0'){this.h=c==='ATH1';return['OK']}if(c.startsWith('ATSH')){this.hdr=parseInt(c.slice(4),16);return['OK']}if(c.startsWith('AT'))return['OK'];
-  const mod=this.mods[this.hdr.toString(16).toUpperCase()];
-  if(c==='3E00'){if(!mod)return['NO DATA'];const rx=this.rxOf(this.hdr);if(this.cra!=null&&this.cra!==rx)return['NO DATA'];return[this.h?h3(rx)+' 02 7E 00':'7E 00']}
-  if(mod&&/^(10|14|18|19|1A|21|22)/.test(c)){const sid=parseInt(c.slice(0,2),16),neg=n=>frames([0x7F,sid,n]);
-   if(c==='1003')return frames(hb('50 03 00 32 01 F4'));if(c==='10C0')return this.car===SIMCARS.psa?frames([0x50,0xC0]):neg(0x12);
-   if(sid===0x22){const v=mod.id[c.slice(2)];return v?frames([0x62,...hb2(c.slice(2)),...asc(v)]):neg(0x31)}
-   if(sid===0x19)return frames([0x59,2,0xFF,...(mod.dtc?hb(mod.dtc):[])]);
-   if(sid===0x14){mod.dtc='';return['54']}return neg(0x11)}
-  if(this.hdr!==0x7DF&&this.hdr!==0x7E0)return['NO DATA'];
+  if(c==='ATZ')return['','ELM327 v1.5'];if(c==='ATI')return['ELM327 v1.5 (demo)'];if(c==='ATRV'){const t=(Date.now()-this.t0)/1000,cr=this.crank?Date.now()-this.crank:null;return[(cr!=null&&cr>=0?(cr<300?10.1+cr/300:cr<1500?10.8:14.1):12.55+.02*Math.sin(t)).toFixed(1)+'V']}if(c==='ATDPN')return['A6'];
+  if(c.startsWith('ATCRA')){this.cra=c.length>5?parseInt(c.slice(5),16):null;return['OK']}if(c==='ATH1'||c==='ATH0'){this.h=c==='ATH1';return['OK']}if(c.startsWith('ATSH')){this.hdr=parseInt(c.slice(4),16);return['OK']}
+  if(c.startsWith('ATCEA')){this.ea=c.length>5?c.slice(5):null;return['OK']}if(c.startsWith('AT'))return['OK'];
+  const ext=this.ea!=null,F=ext?extFrames:frames,mod=ext?(this.hdr===0x6F1&&this.mods[this.ea]):this.mods[h3(this.hdr)];
+  if(c==='3E00'){if(!mod)return['NO DATA'];const rx=ext?0x600+parseInt(this.ea,16):this.rxOf(this.hdr);if(this.cra!=null&&this.cra!==rx)return['NO DATA'];return ext?['F1 02 7E 00']:[this.h?h3(rx)+' 02 7E 00':'7E 00']}
+  if(mod&&/^(10|14|18|19|1A|21|22)/.test(c)){const sid=parseInt(c.slice(0,2),16),neg=n=>F([0x7F,sid,n]);
+   if(c==='1003')return F(hb('50 03 00 32 01 F4'));if(c==='10C0')return this.key==='psa'?F([0x50,0xC0]):neg(0x12);
+   if(sid===0x22){const v=mod.id[c.slice(2)];return v?F([0x62,...hb2(c.slice(2)),...asc(v)]):neg(0x31)}
+   if(sid===0x19)return F([0x59,2,0xFF,...(mod.dtc?hb(mod.dtc):[])]);
+   if(sid===0x14){mod.dtc='';return F([0x54])}return neg(0x11)}
+  if(ext||this.hdr!==0x7DF&&this.hdr!==0x7E0)return['NO DATA'];
   if(c.startsWith('01')&&c.length===4){const p=parseInt(c.slice(2),16),d=this.pid(p);return d?frames([0x41,p,...d]):['NO DATA']}
+  if(c==='0202')return this.cleared?['NO DATA']:frames([0x42,2,0,0x03,0x80]);
+  if(c.startsWith('02')&&c.length===6){const p=parseInt(c.slice(2,4),16),d=!this.cleared&&p!==2&&this.pid(p);return d&&p>2?frames([0x42,p,0,...(p===0x0C?[0x0B,0xB8]:p===0x0D?[0]:p===0x05?[0x7A]:d)]):['NO DATA']}
   if(c==='03')return this.cleared?['43 00']:frames(hb('43 02 03 80 20 02'));if(c==='07')return this.cleared?['47 00']:frames(hb('47 01 04 01'));if(c==='0A')return['4A 00'];
-  if(c==='04'){this.cleared=true;return['44']}if(c==='0902')return frames([0x49,2,1,...asc(this.car.vin)]);return['NO DATA']}
+  if(c==='04'){this.cleared=true;return['44']}if(c==='0902')return frames([0x49,2,1,...asc(this.car.vin)]);
+  if(c==='0904')return frames([0x49,4,1,...asc('DEMO-CAL-0412'.padEnd(16,'\0'))]);if(c==='0906')return frames([0x49,6,1,0x1A,0x2B,0x3C,0x4D]);if(c==='090A')return frames([0x49,0x0A,1,...asc('ECM\0-EngineControl'.padEnd(20,'\0'))]);
+  return['NO DATA']}
  async write(s){for(const c of s.split('\r'))if(c){await sleep(15);this.feed(this.answer(c).join('\r')+'\r\r>')}}
- rxOf(tx){const b=this.car===SIMCARS.vw?BRANDS.vw:BRANDS.psa,k=b.mods.find(m=>parseInt(m[1],16)===tx);if(k)return parseInt(k[2],16);return this.car===SIMCARS.vw?tx+0x6A:tx>=0x700?tx-0x100:tx-0x20}
+ rxOf(tx){const k=this.key,m=CAT.BRANDS[k].mods.find(m=>m[1].length===3&&parseInt(m[1],16)===tx);if(m)return parseInt(m[2],16);const c=CAT.candidates(k).find(c=>c[0]===tx);return c?c[1]:tx+8}
  describe(){return 'demo adapter (no Bluetooth)'}async close(){}}
 
 /* ---------- ELM327 ---------- */
@@ -240,7 +296,7 @@ class Elm{constructor(l){this.l=l;this.q=Promise.resolve();this.protocol='0'}
   this.id=await this.at('ATI');await this.at('ATSP'+proto);
   const l=await this.cmd('0100',15000);if(l.some(s=>s.toUpperCase().startsWith('UNABLE')))throw new Error('Adapter could not reach the car. Ignition on? Try another protocol.');
   const d=(await this.at('ATDPN')).toUpperCase().replace(/^A/,'');this.protocol=d[0]||proto}
- async req(c,ms){const l=await this.cmd(c,ms);if(l.some(s=>s.toUpperCase().startsWith('UNABLE')))throw new Error('UNABLE TO CONNECT');return parse(l)}}
+ async req(c,ms){const l=await this.cmd(c,ms);if(l.some(s=>s.toUpperCase().startsWith('UNABLE')))throw new Error('UNABLE TO CONNECT');return this.ext?parseExt(l):parse(l)}}
 function parse(lines){const msgs=[];let m=null,len=0;const flush=()=>{if(m&&m.length)msgs.push(len?m.slice(0,len):m);m=null;len=0};
  for(const ln of lines){const u=ln.replace(/ /g,'').toUpperCase();if(ERR.some(e=>u.startsWith(e)))continue;
   if(/^[0-9A-F]{3}$/.test(u)){flush();m=[];len=parseInt(u,16);continue}
@@ -248,10 +304,26 @@ function parse(lines){const msgs=[];let m=null,len=0;const flush=()=>{if(m&&m.le
   if(/^(?:[0-9A-F]{2})+$/.test(u)){flush();msgs.push(hb2(u))}}
  flush();return msgs}
 const hb2=s=>s.match(/../g)?.map(x=>parseInt(x,16))||[];
+/* BMW/MINI extended addressing: lines are [F1] [ISO-TP byte] data; some adapters strip one or both */
+function parseExt(lines){const msgs=[];let m=null,len=0;
+ for(const ln of lines){let u=ln.replace(/ /g,'').toUpperCase();if(ERR.some(e=>u.startsWith(e)))continue;
+  const f=u.match(/^[0-9A-F]:((?:[0-9A-F]{2})*)$/);if(f){if(m){m.push(...hb2(f[1]));if(m.length>=len){msgs.push(m.slice(0,len));m=null}}continue}
+  if(/^[0-9A-F]{3}$/.test(u)){m=[];len=parseInt(u,16);continue}
+  if(!/^(?:[0-9A-F]{2})+$/.test(u))continue;let b=hb2(u);if(b[0]===0xF1&&b.length>1)b=b.slice(1);
+  const t=b[0]>>4;
+  if(b[0]<0x30&&t===0&&b[0]>0&&b[0]<b.length)msgs.push(b.slice(1,1+b[0]));
+  else if(t===1&&b[0]<0x30){len=((b[0]&15)<<8)|b[1];m=b.slice(2)}
+  else if(t===2&&b[0]<0x30&&m){m.push(...b.slice(1));if(m.length>=len){msgs.push(m.slice(0,len));m=null}}
+  else msgs.push(b)}
+ if(m&&m.length)msgs.push(m.slice(0,len||m.length));return msgs}
 
 /* ---------- OBD ---------- */
 const ab=d=>d[0]*256+d[1];
-const PIDS={0x0C:['Engine RPM','rpm',2,d=>ab(d)/4],0x0D:['Vehicle speed','km/h',1,d=>d[0]],0x05:['Coolant temp','°C',1,d=>d[0]-40],0x04:['Engine load','%',1,d=>d[0]*100/255],0x0B:['Manifold pressure','kPa',1,d=>d[0]],0x10:['MAF air flow','g/s',2,d=>ab(d)/100],0x11:['Throttle','%',1,d=>d[0]*100/255],0x0F:['Intake air temp','°C',1,d=>d[0]-40],0x23:['Fuel rail pressure','bar',2,d=>ab(d)/10],0x42:['Module voltage','V',2,d=>ab(d)/1000],0x2F:['Fuel level','%',1,d=>d[0]*100/255],0x5C:['Oil temp','°C',1,d=>d[0]-40],0x06:['Short fuel trim','%',1,d=>(d[0]-128)*100/128],0x07:['Long fuel trim','%',1,d=>(d[0]-128)*100/128],0x0E:['Timing advance','°',1,d=>d[0]/2-64],0x1F:['Run time','s',2,ab],0x2C:['Commanded EGR','%',1,d=>d[0]*100/255],0x31:['Km since codes cleared','km',2,ab],0x21:['Km with MIL on','km',2,ab],0x33:['Barometric','kPa',1,d=>d[0]],0x46:['Ambient temp','°C',1,d=>d[0]-40],0x49:['Accelerator pedal','%',1,d=>d[0]*100/255],0x5E:['Fuel rate','L/h',2,d=>ab(d)/20]};
+const sb=d=>(d[1]*256+d[2]);
+/* pid: [name, unit, bytes, decode] */
+const PIDS={0x0C:['Engine RPM','rpm',2,d=>ab(d)/4],0x0D:['Vehicle speed','km/h',1,d=>d[0]],0x05:['Coolant temp','°C',1,d=>d[0]-40],0x04:['Engine load','%',1,d=>d[0]*100/255],0x0B:['Manifold pressure','kPa',1,d=>d[0]],0x10:['MAF air flow','g/s',2,d=>ab(d)/100],0x11:['Throttle','%',1,d=>d[0]*100/255],0x0F:['Intake air temp','°C',1,d=>d[0]-40],0x23:['Fuel rail pressure','bar',2,d=>ab(d)/10],0x42:['Module voltage','V',2,d=>ab(d)/1000],0x2F:['Fuel level','%',1,d=>d[0]*100/255],0x5C:['Oil temp','°C',1,d=>d[0]-40],0x06:['Short fuel trim','%',1,d=>(d[0]-128)*100/128],0x07:['Long fuel trim','%',1,d=>(d[0]-128)*100/128],0x08:['Short fuel trim B2','%',1,d=>(d[0]-128)*100/128],0x09:['Long fuel trim B2','%',1,d=>(d[0]-128)*100/128],0x0E:['Timing advance','°',1,d=>d[0]/2-64],0x1F:['Run time','s',2,ab],0x2C:['Commanded EGR','%',1,d=>d[0]*100/255],0x2D:['EGR error','%',1,d=>(d[0]-128)*100/128],0x31:['Km since codes cleared','km',2,ab],0x21:['Km with MIL on','km',2,ab],0x33:['Barometric','kPa',1,d=>d[0]],0x46:['Ambient temp','°C',1,d=>d[0]-40],0x49:['Accelerator pedal','%',1,d=>d[0]*100/255],0x4A:['Accelerator pedal E','%',1,d=>d[0]*100/255],0x5E:['Fuel rate','L/h',2,d=>ab(d)/20],
+ 0x0A:['Fuel pressure','kPa',1,d=>d[0]*3],0x14:['O2 sensor B1S1','V',1,d=>d[0]/200],0x15:['O2 sensor B1S2','V',1,d=>d[0]/200],0x24:['Lambda B1S1','λ',4,d=>ab(d)*2/65536],0x34:['Lambda B1S1 (current)','λ',4,d=>ab(d)*2/65536],0x2E:['EVAP purge','%',1,d=>d[0]*100/255],0x30:['Warm-ups since clear','',1,d=>d[0]],0x3C:['Catalyst temp B1S1','°C',2,d=>ab(d)/10-40],0x43:['Absolute load','%',2,d=>ab(d)*100/255],0x44:['Commanded lambda','λ',2,d=>ab(d)*2/65536],0x45:['Relative throttle','%',1,d=>d[0]*100/255],0x47:['Absolute throttle B','%',1,d=>d[0]*100/255],0x4C:['Commanded throttle','%',1,d=>d[0]*100/255],0x4D:['Minutes with MIL on','min',2,ab],0x4E:['Minutes since clear','min',2,ab],0x59:['Fuel rail pressure (abs)','bar',2,d=>ab(d)/10],0x5B:['Hybrid battery','%',1,d=>d[0]*100/255],0x5D:['Injection timing','°',2,d=>ab(d)/128-210],0x61:['Torque demanded','%',1,d=>d[0]-125],0x62:['Torque actual','%',1,d=>d[0]-125],0x63:['Reference torque','Nm',2,ab],0x78:['Exhaust temp B1S1','°C',3,d=>sb(d)/10-40],0x7A:['DPF pressure diff.','kPa',3,d=>sb(d)/100],0x7C:['DPF inlet temp','°C',3,d=>sb(d)/10-40],0xA6:['Odometer','km',4,d=>(d[0]*16777216+d[1]*65536+d[2]*256+d[3])/10]};
+const DEFSEL=[0x0C,0x0D,0x05,0x04,0x11,0x42,0x06,0x07];
 const DTC={P0100:'MAF circuit',P0101:'MAF range/performance',P0105:'MAP circuit',P0110:'Intake air temp circuit',P0115:'Coolant temp circuit',P0117:'Coolant temp low',P0118:'Coolant temp high',P0120:'Throttle/pedal sensor A',P0171:'Too lean (bank 1)',P0172:'Too rich (bank 1)',P0190:'Fuel rail pressure sensor',P0201:'Injector cyl 1',P0202:'Injector cyl 2',P0203:'Injector cyl 3',P0204:'Injector cyl 4',P0234:'Turbo overboost',P0299:'Turbo underboost',P0300:'Random misfire',P0301:'Misfire cyl 1',P0302:'Misfire cyl 2',P0303:'Misfire cyl 3',P0304:'Misfire cyl 4',P0325:'Knock sensor',P0335:'Crankshaft sensor',P0340:'Camshaft position sensor A circuit',P0341:'Camshaft position sensor A range/performance',P0365:'Camshaft position sensor B circuit (bank 1)',P0366:'Camshaft position sensor B range/performance (bank 1)',P0010:'Camshaft actuator circuit A (bank 1)',P0011:'Camshaft timing A over-advanced (bank 1)',P0012:'Camshaft timing A over-retarded (bank 1)',P0014:'Camshaft timing B over-advanced (bank 1)',P0016:'Crank/cam position correlation (bank 1 sensor A)',P0017:'Crank/cam position correlation (bank 1 sensor B)',P050A:'Cold start idle air control performance',P050B:'Cold start ignition timing performance',P0520:'Oil pressure sensor/switch circuit',P0521:'Oil pressure sensor range/performance',P0524:'Engine oil pressure too low',P0087:'Fuel rail pressure too low',P0088:'Fuel rail pressure too high',P0130:'O2 sensor circuit (bank 1 sensor 1)',P0135:'O2 sensor heater (bank 1 sensor 1)',P0141:'O2 sensor heater (bank 1 sensor 2)',P0442:'EVAP small leak',P0455:'EVAP large leak',P0560:'System voltage',P0606:'ECU processor fault',C0035:'Left front wheel speed sensor circuit',C0040:'Right front wheel speed sensor circuit',C0045:'Left rear wheel speed sensor circuit',C0050:'Right rear wheel speed sensor circuit',C003A:'Right rear wheel speed sensor',U0100:'Lost communication with engine ECU',U0101:'Lost communication with gearbox ECU',U0121:'Lost communication with ABS module',U0140:'Lost communication with body control module',U0151:'Lost communication with airbag module',U0155:'Lost communication with instrument cluster',P0380:'Glow plug circuit A',P0400:'EGR flow',P0401:'EGR flow insufficient',P0403:'EGR control circuit',P0420:'Catalyst efficiency low',P0440:'EVAP system',P0480:'Cooling fan 1 circuit',P0500:'Vehicle speed sensor',P0505:'Idle control',P0562:'System voltage low',P0563:'System voltage high',P0600:'Serial communication link',P0605:'ECU ROM error',P0700:'Gearbox fault (MIL request)',P2002:'DPF efficiency low',P2463:'DPF soot accumulation',P242F:'DPF ash restriction',P2452:'DPF pressure sensor circuit',P2453:'DPF pressure sensor range',P20E8:'AdBlue pressure too low',P20EE:'SCR NOx catalyst efficiency low'};
 const dtc=(a,b)=>'PCBU'[a>>6]+((a>>4)&3)+(a&15).toString(16).toUpperCase()+b.toString(16).padStart(2,'0').toUpperCase();
 const BDTC={psa:{U1205:'Communication with the steering-wheel angle sensor not valid',P1631:'Engine ECU internal fault'},vw:{}};
@@ -261,18 +333,11 @@ async function readPid(p){const d=find(await elm.req('01'+p.toString(16).padStar
 async function supported(){const s=new Set();for(let b=0;b<=0xC0;b+=32){const d=find(await elm.req('01'+b.toString(16).padStart(2,'0').toUpperCase()),[0x41,b]);if(!d||d.length<4)break;for(let i=0;i<32;i++)if(d[i>>3]&(128>>(i&7)))s.add(b+i+1);if(!s.has(b+32))break}return s}
 async function dtcs(mode){const sid=parseInt(mode,16)+0x40,out=[];for(const m of await elm.req(mode,10000)){if(m[0]!==sid)continue;let p=elm.can?m.slice(2,2+m[1]*2):m.slice(1);for(let i=0;i+1<p.length;i+=2){if(!p[i]&&!p[i+1])continue;const c=dtc(p[i],p[i+1]);if(!out.includes(c))out.push(c)}}return out}
 async function vin(){const ms=(await elm.req('0902',10000)).filter(m=>m[0]===0x49&&m[1]===2);if(!ms.length)return null;const raw=elm.can?ms[0].slice(3):ms.sort((a,b)=>a[2]-b[2]).flatMap(m=>m.slice(3));const v=String.fromCharCode(...raw.filter(b=>b>32&&b<127));return v.length>=17?v.slice(-17):v||null}
-const WMI={VF3:'Peugeot',VR3:'Peugeot',VF7:'Citroën',VR7:'Citroën/DS',VXK:'Opel (PSA)',WVW:'Volkswagen',WVG:'Volkswagen SUV',WV1:'VW Commercial',WV2:'VW Commercial',WAU:'Audi',WA1:'Audi SUV',TMB:'Skoda',VSS:'Seat',WUA:'Audi Sport','3VW':'Volkswagen (Mexico)','9BW':'Volkswagen (Brazil)',LFV:'FAW-Volkswagen'};
-/* name, request id, response id, unconfirmed? */
-const BRANDS={
- psa:{name:'PSA',wmi:['VF3','VR3','VF7','VR7','VXK','8AD','9V8'],kwp:true,mods:[
-  ['Engine (CMM)','6A8','688'],['Automatic gearbox (BVA)','6A9','689',1],['ABS / ESP','6AD','68D',1],['Airbag','772','672',1],
-  ['BSI body computer','752','652'],['Telematics / radio','764','664',1],['OBD engine (generic)','7E0','7E8']]},
- vw:{name:'VAG',wmi:['WVW','WVG','WV1','WV2','WAU','WA1','TMB','VSS','WUA','3VW','9BW','LFV'],kwp:false,mods:[
-  ['01 Engine','7E0','7E8'],['02 Gearbox','7E1','7E9'],['03 ABS / brakes','713','77D'],['08 Climate control','746','7B0',1],
-  ['09 Central electrics','70E','778'],['15 Airbag','715','77F'],['16 Steering column','70C','776',1],['17 Instruments','714','77E'],
-  ['19 Gateway','710','77A'],['44 Power steering','712','77C'],['76 Park assist','70A','774',1]]}};
+const WMI={KNA:'Kia',KNE:'Kia',U5Y:'Kia',U6Y:'Kia',KNB:'Kia',KND:'Kia',KMH:'Hyundai',KMF:'Hyundai',TMA:'Hyundai',NLH:'Hyundai',MAL:'Hyundai',WBA:'BMW',WBS:'BMW M',WBY:'BMW i',WBX:'BMW',WMW:'MINI',WMZ:'MINI','5UX':'BMW (USA)',VF1:'Renault',VF6:'Renault',VF8:'Renault',UU1:'Dacia',UU3:'Dacia',UU6:'Dacia',VS5:'Renault (Spain)',X7L:'Renault (Russia)',WF0:'Ford (Germany)',WF1:'Ford',SFA:'Ford (UK)',VS6:'Ford (Spain)',NM0:'Ford (Turkey)',MNB:'Ford (Thailand)','1FA':'Ford (USA)','1FM':'Ford (USA)','1FT':'Ford (USA)',W0V:'Opel',VR1:'DS',VF3:'Peugeot',VR3:'Peugeot',VF7:'Citroën',VR7:'Citroën/DS',VXK:'Opel (PSA)',WVW:'Volkswagen',WVG:'Volkswagen SUV',WV1:'VW Commercial',WV2:'VW Commercial',WAU:'Audi',WA1:'Audi SUV',TMB:'Skoda',VSS:'Seat',WUA:'Audi Sport','3VW':'Volkswagen (Mexico)','9BW':'Volkswagen (Brazil)',LFV:'FAW-Volkswagen'};
+/* name, request id, response id, unconfirmed? (see catalog.js) */
+const BRANDS=CAT.BRANDS;
 const brand=()=>BRANDS[$('brand').value];
-function fillMods(){$('psaMod').innerHTML=allMods().map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1]}/${m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true}
+function fillMods(){$('psaMod').innerHTML=allMods().map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1]}/${m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true;$('cTx').placeholder=brand().ext?'address, e.g. 12':'tx id, e.g. 6A8'}
 
 /* ---------- gauges ---------- */
 function gauge(el,label,max,step,unit){const R=100,cx=120,cy=118,a0=-225,a1=45,pt=(a,r)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
@@ -292,20 +357,67 @@ async function connect(demo){
  try{const name=await link.open();$('bProbe').disabled=false;$('bDisc').disabled=false;elm=new Elm(link);setState('Talking to '+name+'…');
   await elm.init($('proto').value);
   $('sAd').textContent=elm.id||'?';await vread();$('sP').textContent=PROTO[elm.protocol]||elm.protocol;
-  const v=await vin();if(v)for(const [k,b] of Object.entries(BRANDS))if(b.wmi.includes(v.slice(0,3))&&$('brand').value!==k)$('brand').value=k;
+  const v=await vin();if(v)for(const [k,b] of Object.entries(BRANDS))if(b.wmi.includes(v.slice(0,3))&&$('brand').value!==k){$('brand').value=k;fillModels()}
   R={car:{...carInfo(v),adapter:elm.id,voltage:R.car.voltage,vRaw:R.car.vRaw,protocol:PROTO[elm.protocol]||elm.protocol,brand:$('brand').value,connected:new Date().toISOString()},obd:null,modules:{},live:[],lastLive:{}};
   $('sVin').textContent=v?v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:''):'not reported';
-  sup=await supported();$('liveInfo').textContent=sup.size+' live values supported by this car.';
+  sup=await supported();$('liveInfo').textContent=sup.size+' live values supported by this car.';G=[];stats={};renderPick();
   fillMods();enable(true);setState('Connected to '+name,'on');renderGrid({})}
  catch(e){log('!',e.message);setState(e.name==='NotFoundError'?'No device chosen':e.message,'err');
   if(link&&!demo&&link.w)$('bProbe').disabled=false; $('bDisc').disabled=!link;}}
 async function disconnect(){live=false;$('bLive').textContent='Start live';if(link)await link.close();link=elm=null;enable(false);setState('Not connected')}
-const livePids=()=>Object.keys(PIDS).map(Number).filter(p=>!sup.size||sup.has(p));
-function renderGrid(vals){$('liveGrid').innerHTML=livePids().map(p=>`<div class="cell"><span>${esc(PIDS[p][0])}</span><b>${esc(fmtv(vals[p],PIDS[p][1]))}</b></div>`).join('')}
-async function liveLoop(){const vals={},fast=[0x0C,0x0D];let n=0;
- while(live&&elm){const t=Date.now(),rest=livePids().filter(p=>!fast.includes(p)),slow=rest.slice(n*3%Math.max(1,rest.length),n*3%Math.max(1,rest.length)+3);
-  for(const p of [...fast,...slow]){if(!live)break;try{vals[p]=await readPid(p)}catch(e){log('!',e.message)}}
-  setRpm(vals[0x0C]);setSpd(vals[0x0D]);renderGrid(vals);n++;R.lastLive={...vals};if(R.live.length<20000)R.live.push({t:new Date().toISOString(),p:{...vals}});await sleep(Math.max(0,250-(Date.now()-t)))}}
+/* ---------- live data: sensor choice, graph ---------- */
+let sel=(()=>{try{const v=JSON.parse(localStorage.getItem('td-sel'));if(Array.isArray(v))return v.filter(p=>PIDS[p])}catch(e){}return[...DEFSEL]})();
+const avail=()=>Object.keys(PIDS).map(Number).filter(p=>!sup.size||sup.has(p));
+const livePids=()=>sel.filter(p=>PIDS[p]&&(!sup.size||sup.has(p)));
+const colProbe=document.body.appendChild(Object.assign(document.createElement('i'),{hidden:true}));
+const MINSPAN={rpm:400,'km/h':10,'°C':5,'%':5,V:1,kPa:10,'g/s':5,bar:10,'λ':.1,'°':5,'L/h':1,Nm:20,km:1,s:1,min:1,'':1};
+let G=[],paused=0,hoverX=null,stats={};
+function saveSel(){try{localStorage.setItem('td-sel',JSON.stringify(sel))}catch(e){}renderPick();renderGrid(R.lastLive||{});drawGraph()}
+function renderPick(){const a=avail().sort((x,y)=>PIDS[x][0].localeCompare(PIDS[y][0]));
+ $('pick').querySelectorAll('label').forEach(l=>l.remove());
+ $('pick').insertAdjacentHTML('beforeend',a.map(p=>`<label class="chip"><input type="checkbox" value="${p}"${sel.includes(p)?' checked':''}>${esc(PIDS[p][0])}</label>`).join(''));
+ $('pickSum').textContent=`Choose sensors (${livePids().length} of ${a.length}${sup.size?' supported by this car':''})`}
+$('pick').onchange=e=>{const p=+e.target.value;sel=e.target.checked?[...sel.filter(x=>x!==p),p]:sel.filter(x=>x!==p);saveSel()};
+$('sDef').onclick=()=>{sel=[...DEFSEL];saveSel()};$('sAll').onclick=()=>{sel=avail();saveSel()};$('sNone').onclick=()=>{sel=[];saveSel()};
+const fmtn=v=>v==null||isNaN(v)?'-':Math.abs(v)>=100||Number.isInteger(v)?String(Math.round(v)):v.toFixed(Math.abs(v)<10?2:1);
+function renderGrid(vals){const ps=livePids();$('liveGrid').innerHTML=ps.length?ps.map(p=>{const st=stats[p];return`<div class="cell"><span>${esc(PIDS[p][0])}</span><b>${esc(fmtv(vals[p],PIDS[p][1]))}${st?`<small>min ${esc(fmtn(st.min))} · max ${esc(fmtn(st.max))}</small>`:''}</b></div>`}).join(''):'<p class="note">No sensors chosen: open “Choose sensors”.</p>'}
+function drawGraph(){const c=$('chart'),ps=livePids(),box=$('chartBox');box.hidden=!ps.length;if(!ps.length)return;
+ const W=c.clientWidth||600,LH=W<500?74:84,AX=22,H=ps.length*LH+AX,dpr=window.devicePixelRatio||1;
+ if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.height=H+'px'}
+ const x=c.getContext('2d'),col=n=>{const d=colProbe;d.style.color=`var(${n})`;return getComputedStyle(d).color||'#888'};
+ const ink=col('--ink'),mute=col('--mute'),line=col('--line'),acc='#ff4f00',L=10,Rm=10,PW=W-L-Rm;
+ x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+ const win=+$('win').value*1000,tN=paused||Date.now(),t0=tN-win,pts=G.filter(s=>s.t>=t0-1000&&s.t<=tN),X=t=>L+PW*(t-t0)/win;
+ let hT=null;if(hoverX!=null){hT=t0+(hoverX-L)/PW*win}
+ ps.forEach((p,i)=>{const y0=i*LH,top=y0+22,bot=y0+LH-8,vals=pts.map(s=>s.p[p]).filter(v=>v!=null&&!isNaN(v));
+  let lo=Math.min(...vals),hi=Math.max(...vals);if(!vals.length){lo=0;hi=1}{const ms=MINSPAN[PIDS[p][1]]??1,mid=(hi+lo)/2;if(hi-lo<ms){lo=mid-ms/2;hi=mid+ms/2}}const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
+  const Y=v=>bot-(bot-top)*(v-lo)/(hi-lo);
+  x.strokeStyle=line;x.lineWidth=1;x.beginPath();x.moveTo(L,bot+.5);x.lineTo(W-Rm,bot+.5);x.stroke();
+  x.font='500 13px Geist,system-ui,sans-serif';x.fillStyle=mute;x.textAlign='left';x.textBaseline='alphabetic';x.fillText(PIDS[p][0]+(PIDS[p][1]?' · '+PIDS[p][1]:''),L,y0+16);
+  const last=[...pts].reverse().find(s=>s.p[p]!=null);x.font='500 14px "Geist Mono",monospace';x.fillStyle=ink;x.textAlign='right';x.fillText(last?fmtn(last.p[p]):'-',W-Rm,y0+16);
+  x.font='11px "Geist Mono",monospace';x.fillStyle=mute;x.textAlign='left';if(vals.length){x.fillText(fmtn(hi-pad),L+2,top+10);x.fillText(fmtn(lo+pad),L+2,bot-3)}
+  x.save();x.beginPath();x.rect(L,top-4,PW,bot-top+8);x.clip();x.strokeStyle=acc;x.lineWidth=2;x.lineJoin='round';x.lineCap='round';x.beginPath();let on=false;
+  for(const s of pts){const v=s.p[p];if(v==null||isNaN(v)){on=false;continue}const px=X(s.t),py=Y(v);on?x.lineTo(px,py):x.moveTo(px,py);on=true}x.stroke();x.restore();
+  if(hT!=null&&pts.length){let b=null;for(const s of pts)if(s.p[p]!=null&&(!b||Math.abs(s.t-hT)<Math.abs(b.t-hT)))b=s;
+   if(b){const px=X(b.t),py=Y(b.p[p]);x.fillStyle=acc;x.strokeStyle=col('--panel');x.lineWidth=2;x.beginPath();x.arc(px,py,4.5,0,7);x.fill();x.stroke();
+    const t=fmtn(b.p[p])+' '+PIDS[p][1];x.font='500 13px "Geist Mono",monospace';const tw=x.measureText(t).width+12,tx=Math.min(Math.max(px+8,L),W-Rm-tw),ty=Math.max(top,Math.min(py-22,bot-20));
+    x.fillStyle=col('--bg');x.globalAlpha=.92;x.fillRect(tx,ty,tw,20);x.globalAlpha=1;x.fillStyle=ink;x.textAlign='left';x.fillText(t,tx+6,ty+14)}}});
+ x.fillStyle=mute;x.font='11px "Geist Mono",monospace';x.textBaseline='alphabetic';const yA=H-6,nar=W<500,step=win<=30000?(nar?10000:5000):win<=60000?(nar?20000:10000):(nar?120000:60000);
+ for(let k=0;k<=win;k+=step){const px=W-Rm-PW*k/win;x.textAlign=k===0?'right':k===win?'left':'center';x.fillText(k===0?(paused?'paused':'now'):'-'+(k>=60000?k/60000+'m':k/1000+'s'),px,yA)}
+ if(hT!=null&&hT>=t0&&hT<=tN){x.strokeStyle=mute;x.lineWidth=1;x.setLineDash([3,3]);x.beginPath();x.moveTo(hoverX+.5,0);x.lineTo(hoverX+.5,H-AX);x.stroke();x.setLineDash([])}}
+{const c=$('chart'),pos=e=>{const r=c.getBoundingClientRect();hoverX=e.clientX-r.left;drawGraph()};c.addEventListener('pointermove',pos);c.addEventListener('pointerdown',pos);c.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hoverX=null;drawGraph()}})}
+$('bPause').onclick=()=>{paused=paused?0:Date.now();$('bPause').textContent=paused?'Resume graph':'Pause graph';drawGraph()};
+$('win').onchange=drawGraph;addEventListener('resize',()=>drawGraph());
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>drawGraph());
+async function liveLoop(){const vals={};let n=0,t1=Date.now();
+ while(live&&elm){const t=Date.now(),ps=livePids();if(!ps.length){$('liveInfo').textContent='Choose at least one sensor.';await sleep(500);continue}
+  for(const p of ps){if(!live)break;try{vals[p]=await readPid(p)}catch(e){log('!',e.message)}}
+  if(vals[0x0C]!==undefined)setRpm(vals[0x0C]);if(vals[0x0D]!==undefined)setSpd(vals[0x0D]);
+  for(const p of ps){const v=vals[p];if(v==null)continue;const s=stats[p]||(stats[p]={min:v,max:v});s.min=Math.min(s.min,v);s.max=Math.max(s.max,v)}
+  const snap={};for(const p of ps)snap[p]=vals[p];G.push({t:Date.now(),p:snap});if(G.length>8000)G.splice(0,2000);
+  renderGrid(vals);if(!paused)drawGraph();n++;R.lastLive={...vals};if(R.live.length<20000)R.live.push({t:new Date().toISOString(),p:snap});
+  if(n%5===0){$('liveInfo').textContent=`${(5000/(Date.now()-t1)).toFixed(1)} updates/s, ${ps.length} sensor${ps.length>1?'s':''}.`;t1=Date.now()}
+  await sleep(Math.max(0,120-(Date.now()-t)))}}
 /* ---------- explanations ---------- */
 const FTB={0:'',1:'general electrical failure',2:'general signal failure',3:'PWM/frequency signal failure',4:'internal failure of the unit',5:'programming failure',6:'algorithm-based failure',7:'mechanical failure',8:'bus signal/message failure',9:'component failure',
 0x11:'circuit short to ground',0x12:'circuit short to battery (+)',0x13:'circuit open',0x14:'short to ground or open',0x15:'short to battery or open',0x16:'circuit voltage too low',0x17:'circuit voltage too high',0x18:'current too low',0x19:'current too high',0x1A:'resistance too low',0x1B:'resistance too high',0x1C:'voltage out of range',0x1D:'current out of range',0x1E:'resistance out of range',0x1F:'intermittent circuit',
@@ -344,22 +456,23 @@ async function readCodes(){$('codeOut').innerHTML='<p class="note">Reading…</p
 const hx=v=>v.toString(16).padStart(2,'0').toUpperCase();
 const txt=b=>{const s=String.fromCharCode(...b.filter(x=>x>=32&&x<127)).trim();return s.length>=Math.max(2,b.length/2)?s:hex(b)};
 const STAT=[[1,'failed now'],[4,'pending'],[8,'confirmed'],[128,'warning lamp']];
-function curMod(){const v=$('psaMod').value;if(v==='c'){const tx=$('cTx').value.trim().toUpperCase(),rx=$('cRx').value.trim().toUpperCase();if(!/^[0-9A-F]{3}$/.test(tx)||!/^[0-9A-F]{3}$/.test(rx))throw new Error('Enter 3-digit hex CAN ids, e.g. 6A8 and 688.');return ['Custom module',tx,rx]}return allMods()[+v]}
+function curMod(){const v=$('psaMod').value;if(v==='c'){const tx=$('cTx').value.trim().toUpperCase(),rx=$('cRx').value.trim().toUpperCase();if(brand().ext){if(!/^[0-9A-F]{2}$/.test(tx))throw new Error('BMW/MINI: enter the 2-digit module address, e.g. 12 for the engine.');return ['Custom module',tx,'6'+tx]}if(!/^[0-9A-F]{3}$/.test(tx)||!/^[0-9A-F]{3}$/.test(rx))throw new Error('Enter 3-digit hex CAN ids, e.g. 6A8 and 688.');return ['Custom module',tx,rx]}return allMods()[+v]}
 async function modOpen(tx,rx){if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
- for(const c of ['ATSH'+tx,'ATCRA'+rx,'ATFCSH'+tx,'ATFCSD300000','ATFCSM1','ATSTFF'])await elm.at(c);
- const tries=[['1003','UDS']];if(brand().kwp)tries.push(['10C0','KWP2000']);
+ if(tx.length===2){for(const c of ['ATSH6F1','ATCEA'+tx,'ATCRA'+rx,'ATFCSH6F1','ATFCSD'+tx+'300000','ATFCSM1','ATSTFF']){const r=await elm.at(c);if(r.includes('?'))throw new Error(`The adapter refused “${c}”: it does not support CAN extended addressing, which BMW/MINI modules need. Generic engine data and codes still work.`)}elm.ext=tx}
+ else for(const c of ['ATSH'+tx,'ATCRA'+rx,'ATFCSH'+tx,'ATFCSD300000','ATFCSM1','ATSTFF'])await elm.at(c);
+ const tries=[['1003','UDS']];if(brand().kwp)tries.push([brand().kwp,'KWP2000']);
  let heard=false;for(const [r,k] of tries){const ms=await elm.req(r);if(ms.length)heard=true;if(ms.some(m=>m[0]===0x50))return k}
  return heard?'UDS?':null}
-async function modClose(){for(const c of ['ATCRA','ATFCSM0','ATSH7DF','ATST32'])try{await elm.at(c)}catch(e){}}
+async function modClose(){const ext=elm.ext;elm.ext=null;for(const c of [...(ext?['ATCEA']:[]),'ATCRA','ATFCSM0','ATSH7DF','ATST32'])try{await elm.at(c)}catch(e){}}
 const rq=async(c,pos,ms=8000)=>(await elm.req(c,ms)).find(m=>m[0]===pos)||null;
 async function modIdent(kind){const id=[];
- if(kind!=='KWP2000')for(const [d,n] of [['F190','VIN'],['F197','System name'],['F187','Part number'],['F189','Software version'],['F195','Software'],['F191','Hardware'],['F18C','Serial'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
- if(!id.length&&brand().kwp){const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))])}
+ if(kind!=='KWP2000')for(const [d,n] of [['F190','VIN'],['F197','System name'],['F187','Part number'],['F188','ECU software number'],['F189','Software version'],['F195','Software'],['F191','Hardware'],['F150','Name / version'],['F18C','Serial'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
+ if(!id.length&&brand().kwp){if(brand().ext){const m=await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))]);return id}const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))])}
  return id}
 async function modDtcs(kind){const recs=[],add=(code,ftb,st,kwp)=>{const o=recs.find(r=>r.code===code&&r.ftb===ftb);if(o)o.st|=st;else recs.push(kwp?{code,ftb,st,kwp}:{code,ftb,st})};
  const u=kind!=='KWP2000'&&(await rq('1902FF',0x59)||await rq('19020C',0x59)||await rq('190208',0x59));
  if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)add(dtc(a,b),f,st)}return recs}
- if(brand().kwp){const k=await rq('1800FF00',0x58);if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)add(dtc(r[i],r[i+1]),null,r[i+2],true)}}
+ if(brand().kwp){const k=await rq($('brand').value==='psa'?'1800FF00':'1802FF00',0x58);if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)add(dtc(r[i],r[i+1]),null,r[i+2],true)}}
  return recs}
 let busy=false,stopFind=false;
 const showTab=t=>document.querySelector(`[data-t=${t}]`).click();
@@ -394,21 +507,20 @@ const foundKey=()=>'td-found-'+(R.car.vin||$('brand').value);
 function loadFound(){try{return JSON.parse(localStorage.getItem(foundKey())||'[]')}catch(e){return[]}}
 function saveFound(f){try{localStorage.setItem(foundKey(),JSON.stringify(f))}catch(e){}}
 function allMods(){const base=brand().mods,f=loadFound();return[...base.filter(b=>!f.length||f.some(x=>x[1]===b[1])),...f.filter(x=>!base.some(b=>b[1]===x[1]))]}
-function candidates(){const out=[],psa=$('brand').value==='psa',add=(tx,rx)=>{if(rx>=0x400&&rx<=0x7FF)out.push([tx,rx])};
- for(let tx=0x7E0;tx<=0x7E7;tx++)add(tx,tx+8);
- if(psa){for(let tx=0x680;tx<=0x6FF;tx++)add(tx,tx-0x20);for(let tx=0x700;tx<=0x7DE;tx++)add(tx,tx-0x100)}
- else for(let tx=0x700;tx<=0x795;tx++)add(tx,tx+0x6A);
- return out}
-async function discover(progress){const found=[],list=candidates();
+const candidates=()=>CAT.candidates($('brand').value);
+async function discover(progress){const found=[],list=candidates(),ext=!!brand().ext;
  if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
  for(const c of ['ATH0','ATAT0','ATST19','ATFCSM0'])await elm.at(c);
- try{for(const [i,[tx,rx]] of list.entries()){if(stopFind)break;if(i%8===0)progress(tx,found.length,i,list.length);
-   try{await elm.at('ATSH'+h3(tx));await elm.at('ATCRA'+h3(rx));
-    const ms=await elm.req('3E00',3000);if(ms.some(m=>m[0]===0x7E||(m[0]===0x7F&&m[1]===0x3E)))found.push({tx:h3(tx),rx:h3(rx)})}
+ try{if(ext){await elm.at('ATSH6F1');await elm.at('ATFCSH6F1');if((await elm.at('ATCEA10')).includes('?'))throw new Error('This adapter does not support CAN extended addressing (ATCEA), which BMW/MINI modules need. Generic engine data and codes still work.')}
+  for(const [i,[tx,rx]] of list.entries()){if(stopFind)break;if(i%8===0)progress(tx,found.length,i,list.length);
+   try{const a=ext?hx(tx):h3(tx);
+    if(ext){await elm.at('ATCEA'+a);await elm.at('ATFCSD'+a+'300000');await elm.at('ATFCSM1');elm.ext=a}else await elm.at('ATSH'+a);
+    await elm.at('ATCRA'+h3(rx));
+    const ms=await elm.req('3E00',3000);if(ms.some(m=>m[0]===0x7E||(m[0]===0x7F&&m[1]===0x3E)))found.push({tx:a,rx:h3(rx)})}
    catch(e){log('! skip',h3(tx),e.message)}}}
- finally{for(const c of ['ATCRA','ATAT1','ATST32','ATSH7DF'])try{await elm.at(c)}catch(e){}}
+ finally{elm.ext=null;for(const c of [...(ext?['ATCEA','ATFCSM0']:[]),'ATCRA','ATAT1','ATST32','ATSH7DF'])try{await elm.at(c)}catch(e){}}
  return found}
-async function findCore(status){const found=await discover((tx,n,i,t)=>status(`Searching module addresses: ${Math.round(100*i/t)}% (${h3(tx)})… ${n} found so far. Keep the ignition on; this takes 2–3 minutes.`));
+async function findCore(status){const found=await discover((tx,n,i,t)=>status(`Searching module addresses: ${Math.round(100*i/t)}% (${brand().ext?hx(tx):h3(tx)})… ${n} found so far. Keep the ignition on; this takes 2–3 minutes.`));
  if(stopFind&&!found.length)return[];
  const base=brand().mods,list=[];
  for(const f of found){const k=base.find(b=>b[1]===f.tx);if(k){list.push([k[0],f.tx,f.rx]);continue}
@@ -537,8 +649,86 @@ function textReport(){const c=R.car,real=codeRows().slice(1).filter(r=>r[2]&&r[5
 async function probe(){log('--- probe ---');log(link.describe());for(const c of ['ATZ','ATI','AT@1','ATRV','0100']){link.buf='';log('>',c);await link.write(c+'\r');await sleep(2500);const r=link.buf;link.buf='';log('<',r?hex(asc(r))+'  '+JSON.stringify(r):'(nothing)')}log('--- end ---')}
 function ask(t,m,yes='Clear codes',no='Cancel'){return new Promise(res=>{$('dlgT').textContent=t;$('dlgM').textContent=m;$('dlgYes').textContent=yes;$('dlgNo').textContent=no;$('dlg').classList.add('open');$('dlgYes').focus();const done=v=>{$('dlg').classList.remove('open');$('dlgYes').onclick=$('dlgNo').onclick=null;res(v)};$('dlgYes').onclick=()=>done(true);$('dlgNo').onclick=()=>done(false)})}
 
+/* ---------- Service tab: car catalogue and service functions ---------- */
+const REACH={F:['ok','Full reach','UDS/KWP on CAN at the OBD socket: engine and most modules can be read and cleared.'],P:['warn','Partial reach','Engine and some modules answer; others are on a bus or protocol this adapter mode cannot reach.'],E:['bad','Engine only','Generic OBD-II engine data and codes only. Modules need the ThinkDiag app or a brand tool.']};
+const HOW={app:['ok','This app'],manual:['info','No tool needed'],tool:['warn','Needs a brand tool']};
+const fuelOf=e=>/electric$|^electric/i.test(e)?'ev':/TDI|HDi|dCi|CRDi|TDCi|EcoBlue|diesel|DDE|\bD\b|N47|B37|B47|N57|B57|M9|R9M|K9K|DV\d|DW\d|U2|\(R\)|Duratorq|Cooper D/i.test(e)?'diesel':/hybrid/i.test(e)?'hybrid':'petrol';
+function fillModels(){const k=$('brand').value,ms=CAT.MODELS[k]||[];$('model').innerHTML=ms.map((m,i)=>`<option value="${i}">${esc(m[0])}${m[1]?' '+esc(m[1]):''} · ${esc(m[2])}</option>`).join('');
+ try{const c=JSON.parse(localStorage.getItem('td-car')||'{}');if(c.b===k&&ms[c.m])$('model').value=c.m}catch(e){}fillEngines()}
+function fillEngines(){const m=curModel();$('engine').innerHTML=m?m[5].split(/,\s*(?![^()]*\))/).map(e=>`<option>${esc(e)}</option>`).join(''):'';
+ try{const c=JSON.parse(localStorage.getItem('td-car')||'{}');if(c.b===$('brand').value&&c.m==$('model').value&&c.e)$('engine').value=c.e}catch(e){}renderCar()}
+const curModel=()=>(CAT.MODELS[$('brand').value]||[])[+$('model').value];
+function renderCar(){const m=curModel(),o=$('carOut');if(!m){o.innerHTML='<p class="note">No models listed for this brand.</p>';return}
+ const e=$('engine').value||'',fuel=fuelOf(e),[rk,rl,rt]=REACH[m[4]],k=$('brand').value,b=BRANDS[k];
+ try{localStorage.setItem('td-car',JSON.stringify({b:k,m:$('model').value,e}))}catch(_){}
+ const svc=CAT.SERVICES.filter(s=>!s.fuel||(s.fuel==='diesel'?fuel==='diesel':s.fuel==='petrol'?fuel==='petrol'||fuel==='hybrid':fuel!=='ev'));
+ const found=loadFound();
+ o.innerHTML=`<h2>${esc(m[0])} ${esc(m[1])} <span class="b ${rk}">${rl}</span></h2>
+ <p class="note">${esc(m[2])} · platform ${esc(m[3]||'-')} · ${esc(e)} (${fuel})</p><p class="note">${esc(rt)}${m[6]?' '+esc(m[6]):''}</p>
+ <h2>Modules to try</h2><table class="ct stack"><thead><tr><th>Module</th><th>Address</th><th>Status</th></tr></thead><tbody>${b.mods.filter(x=>fuel==='ev'||!/^EV /.test(x[0])).map(x=>{const f=R.modules[x[0]];return`<tr><td>${esc(x[0])}</td><td><code>${x[1]}/${x[2]}</code></td><td>${f?`<span class="b ${!f.present?'info':f.dtcs.some(isFault)?'bad':'ok'}">${esc(modSummary(f))}</span>`:x[3]?'<span class="b info">Address unconfirmed</span>':'<span class="b ok">Known address</span>'}</td></tr>`}).join('')}</tbody></table>
+ <p class="note">${m[4]==='E'?'This car will mostly not answer module requests; generic engine data still works.':'Read them in the Modules tab. Not every car has every module; “Find all modules” searches every address and remembers what this car has'+(found.length?` (${found.length} found on this car)`:'')+'.'}${b.ext?' BMW/MINI modules need an adapter that supports CAN extended addressing (ATCEA); if the ThinkDiag refuses it, only generic engine data works.':''}</p>
+ <h2>Service functions</h2><p class="note">“Needs a brand tool” functions need security access or manufacturer routines this app does not send, to avoid damaging modules. The official ThinkDiag app (with the reset software for this brand) or a dealer tool can run them.</p>
+ <div class="cards">${svc.map(s=>{const h=s.how[k]||s.how._;if(!h)return'';const [hk,hl]=HOW[h[0]];return`<div class="card"><h3>${esc(s.name)} <span class="b ${hk}">${hl}</span></h3><p>${esc(s.when)}</p><p class="how">${esc(h[1])}</p>${h[0]==='app'?`<button data-go="${s.id==='adapt'?'adapt':'live'}">${s.id==='adapt'?'Open the test':'Open Live data'}</button>`:''}</div>`}).join('')}</div>`;
+ o.querySelectorAll('[data-go]').forEach(bt=>bt.onclick=()=>{if(bt.dataset.go==='live'){if(!sel.includes(0x7A)){sel=[...sel,0x7A,0x7C].filter(p=>PIDS[p]);saveSel()}showTab('live')}else{showTab('tst');runTest('adapt')}})}
+$('model').onchange=fillEngines;$('engine').onchange=renderCar;
+
+/* ---------- Tests tab ---------- */
+$('testList').innerHTML=CAT.TESTS.map(([id,n,d])=>`<div class="card"><h3>${esc(n)}</h3><p>${esc(d)}</p><button data-t2="${id}">Run</button></div>`).join('');
+$('testList').onclick=e=>{const b=e.target.closest('[data-t2]');if(b)runTest(b.dataset.t2)};
+const tOut=h=>$('tstOut').innerHTML=h;
+async function runTest(id){if(!elm){tOut('<p class="note">Connect first (or use Demo car).</p>');return}if(busy){tOut('<p class="note">Busy with another task; wait for it to finish.</p>');return}
+ if(live)$('bLive').click();busy=true;$('tstOut').scrollIntoView({block:'nearest'});
+ try{await TESTS[id]()}catch(e){tOut(`<p class="note">${esc(e.message)}</p>`)}finally{busy=false}}
+const MON={spark:['Catalyst','Heated catalyst','Evaporative system','Secondary air','A/C refrigerant','Oxygen sensor','Oxygen sensor heater','EGR / VVT'],diesel:['NMHC catalyst','NOx / SCR aftertreatment','(reserved)','Boost pressure','(reserved)','Exhaust gas sensor','Particulate filter (DPF)','EGR / VVT']};
+const ascii=b=>String.fromCharCode(...b.filter(x=>x>=32&&x<127)).trim();
+const TESTS={
+ async readiness(){tOut('<p class="note">Reading readiness…</p>');const d=find(await elm.req('0101'),[0x41,1]);if(!d||d.length<4)throw new Error('The engine did not report readiness (mode 01 PID 01).');
+  const [A,B,C,D]=d,dz=!!(B&8),rows=[];['Misfire','Fuel system','Components'].forEach((n,i)=>{if(B&(1<<i))rows.push([n,!(B&(16<<i))])});
+  MON[dz?'diesel':'spark'].forEach((n,i)=>{if(C&(1<<i)&&!n.startsWith('('))rows.push([n,!(D&(1<<i))])});const inc=rows.filter(r=>!r[1]).length;
+  tOut(`<h2>Readiness: ${inc?inc+' not complete':'all complete'}</h2><p class="note">${dz?'Diesel':'Petrol'} engine · check-engine light ${A&128?'ON':'off'} · ${A&127} stored code(s). Inspections usually allow at most one incomplete monitor (two on older cars). Incomplete after a code clear or battery disconnect is normal: drive 2–3 mixed trips (cold start, steady 80–100 km/h, idle) and check again.</p>
+  <table class="ct"><thead><tr><th>Monitor</th><th>Status</th></tr></thead><tbody>${rows.map(([n,ok])=>`<tr><td>${esc(n)}</td><td><span class="b ${ok?'ok':'warn'}">${ok?'Complete':'Not complete'}</span></td></tr>`).join('')}</tbody></table>`)},
+ async freeze(){tOut('<p class="note">Reading freeze frame…</p>');const f=find(await elm.req('0202'),[0x42,2,0]);const code=f&&(f[0]||f[1])?dtc(f[0],f[1]):null;
+  if(!code){tOut('<p class="note">No freeze frame stored (no engine code has been set since the last clear).</p>');return}
+  const rows=[];for(const p of [0x04,0x05,0x06,0x07,0x0B,0x0C,0x0D,0x0E,0x0F,0x10,0x11,0x42,0x2F,0x46].filter(p=>!sup.size||sup.has(p))){try{const d=find(await elm.req('02'+hx(p)+'00'),[0x42,p,0]);if(d&&d.length>=PIDS[p][2])rows.push([PIDS[p][0],fmtv(PIDS[p][3](d),PIDS[p][1])])}catch(e){}}
+  tOut(`<h2>Freeze frame for ${esc(code)}</h2><p class="note">${esc(ddesc(code))}. Engine conditions at the moment this code was stored.${look(code)}</p><div class="grid">${rows.map(([n,v])=>`<div class="cell"><span>${esc(n)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">The engine stored the code but no values.</p>'}</div>`)},
+ async info(){tOut('<p class="note">Reading vehicle info…</p>');const rows=[];const v=await vin();if(v)rows.push(['VIN',v]);
+  for(const [pid,n,hexv] of [[4,'Calibration id (CALID)'],[6,'Calibration check (CVN)',1],[0x0A,'ECU name']]){try{const ms=(await elm.req('09'+hx(pid),8000)).filter(m=>m[0]===0x49&&m[1]===pid);for(const m of ms){const b=m.slice(3);rows.push([n,hexv?hex(b):ascii(b.map(x=>x||32))])}}catch(e){}}
+  const c=carInfo(v);tOut(`<h2>Vehicle and ECU info</h2><div class="grid">${[...rows,...(c.make?[['Make',c.make]]:[]),...(c.year?[['Model year (VIN)',c.year]]:[]),['Adapter',elm.id||'-'],['Protocol',PROTO[elm.protocol]||elm.protocol]].map(([n,x])=>`<div class="cell"><span>${esc(n)}</span><b>${esc(x)}</b></div>`).join('')}</div>`)},
+ async trim(){if(!sup.has(6)&&sup.size)throw new Error('This engine does not report fuel trims (normal for diesels).');
+  const rec=async(label,ok)=>{const a=[];const t0=Date.now();while(Date.now()-t0<20000){const r=await readPid(0x0C),s=await readPid(6),l=await readPid(7);if(ok(r)&&s!=null)a.push(s+(l||0));tOut(`<p class="note">${esc(label)}: ${Math.round((Date.now()-t0)/1000)} / 20 s · ${r==null?'-':Math.round(r)} rpm · total trim ${s==null?'-':(s+(l||0)).toFixed(1)} %</p>`)}return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+  if(!await ask('Fuel trim test, step 1 of 2','Engine warm (coolant above 80 °C), idling in Park/neutral, all electrical loads off.','Start','Cancel'))return tOut('');
+  const idle=await rec('Recording at idle',r=>r>400&&r<1200);
+  if(!await ask('Fuel trim test, step 2 of 2','Now hold the engine steady at about 2,500 rpm with the accelerator for 20 seconds.','Start','Cancel'))return tOut('');
+  const hi=await rec('Recording at 2,500 rpm',r=>r>2000&&r<3000);
+  if(idle==null||hi==null){tOut('<p class="note">Not enough samples in the right rpm range. Try again.</p>');return}
+  let v,k;if(idle>10&&hi<idle-6){v='Air leak likely (vacuum leak, intake gasket, PCV or brake-booster hose): the engine runs lean at idle and the error shrinks at higher airflow.';k='bad'}
+  else if(idle>10&&hi>10){v='Lean everywhere: weak fuel delivery (pump, filter, pressure regulator) or the air-flow sensor under-reading.';k='bad'}
+  else if(hi>10&&idle<=10){v='Lean only under load: fuel delivery cannot keep up (pump, filter) or restricted injectors.';k='bad'}
+  else if(idle<-10||hi<-10){v='Rich: leaking injector, too much fuel pressure, purge valve stuck open, or the air-flow sensor over-reading.';k='bad'}
+  else if(Math.abs(idle)>5||Math.abs(hi)>5){v='Mild correction: within the usual range, keep an eye on it.';k='warn'}else{v='Fuel trims are normal.';k='ok'}
+  tOut(`<h2>Fuel trim test</h2><div class="grid"><div class="cell"><span>Total trim at idle</span><b>${idle.toFixed(1)} %</b></div><div class="cell"><span>Total trim at 2,500 rpm</span><b>${hi.toFixed(1)} %</b></div></div><ul class="an"><li><span class="b ${k}">${k==='ok'?'OK':k==='warn'?'Watch':'Fix'}</span><b>Result</b><p>${esc(v)} Positive = the computer adds fuel (lean); negative = it removes fuel (rich). Normal is within ±5 %.</p></li></ul>`)},
+ async crank(){if(!await ask('Cranking test','Engine off. Tap Start, then start the engine within 10 seconds. The app samples the battery voltage as fast as the adapter allows.','Start','Cancel'))return tOut('');
+  const a=[],t0=Date.now();if(link instanceof SimLink)setTimeout(()=>link.crank=Date.now(),2500);
+  while(Date.now()-t0<15000){const v=parseFloat(await elm.at('ATRV',2000));if(!isNaN(v))a.push(v+voff());tOut(`<p class="note">Start the engine now… ${Math.round((Date.now()-t0)/1000)} / 15 s · ${a.length?a[a.length-1].toFixed(2):'-'} V</p>`)}
+  if(link instanceof SimLink)link.crank=Date.now()-5000;
+  if(a.length<5)throw new Error('Too few voltage readings.');const rest=a[0],min=Math.min(...a),end=a[a.length-1];
+  const items=[[rest>=12.4?'ok':rest>=12.1?'warn':'bad','Resting voltage',`${rest.toFixed(2)} V before starting (12.6 V = full, 12.2 V = about half).`],
+   [min>=10?'ok':min>=9.6?'warn':'bad','Lowest voltage while cranking',`${min.toFixed(2)} V. Above 10 V is good; 9.6–10 V the battery is getting weak; under 9.6 V the battery (or starter/cables) needs checking.${a.length<40?' This adapter sampled slowly ('+a.length+' readings), so the real dip may be deeper.':''}`],
+   [end>=13.2&&end<=14.9?'ok':end<13.2&&end>rest+.3?'warn':'bad','Charging after start',`${end.toFixed(2)} V. Expect 13.2–14.8 V with the engine running${end<=rest+.3?': no rise means the alternator is not charging, or the engine did not start':''}. Smart-charging cars may show 12.6–13 V at times.`]];
+  R.car.vCrankMin=min;tOut(`<h2>Cranking and charging</h2><ul class="an">${items.map(([k,t,x])=>`<li><span class="b ${k}">${k==='ok'?'OK':k==='warn'?'Watch':'Fix'}</span><b>${esc(t)}</b><p>${esc(x)}</p></li>`).join('')}</ul>`)},
+ async accel(){if(!await ask('Acceleration timer','Only on a closed or empty road, with a passenger handling the phone. Tap Start, then accelerate from standstill. Timing starts when the car moves and stops at 100 km/h (and records 80–120 km/h if you keep going).','Start','Cancel'))return tOut('');
+  let st=null,t60=null,t100=null,s80=null,t120=null,v=0,t0=Date.now(),last=Date.now();
+  while(Date.now()-t0<90000){const s=await readPid(0x0D);const now=Date.now();if(s==null)continue;
+   if(st==null&&s===0){t0=now}if(st==null&&s>0&&v===0)st=last;
+   if(st!=null){if(t60==null&&s>=60)t60=now-st;if(t100==null&&s>=100)t100=now-st;if(s80==null&&s>=80)s80=now;if(t120==null&&s80&&s>=120)t120=now-s80}
+   v=s;last=now;tOut(`<p class="big">${s} km/h</p><p class="note">${st==null?'Waiting for the car to move…':`${((now-st)/1000).toFixed(1)} s`}${t60?` · 0–60 ${(t60/1000).toFixed(1)} s`:''}${t100?` · 0–100 ${(t100/1000).toFixed(1)} s`:''}</p>`);
+   if(t120!=null||(t100!=null&&s<80))break}
+  tOut(`<h2>Acceleration</h2><div class="grid"><div class="cell"><span>0–60 km/h</span><b>${t60?(t60/1000).toFixed(1)+' s':'-'}</b></div><div class="cell"><span>0–100 km/h</span><b>${t100?(t100/1000).toFixed(1)+' s':'-'}</b></div><div class="cell"><span>80–120 km/h</span><b>${t120?(t120/1000).toFixed(1)+' s':'-'}</b></div></div><p class="note">Speed comes from the engine computer about ${'5–10'} times a second, so times are accurate to about ±0.3 s.</p>`)},
+ async adapt(){if(!await ask('Reset engine adaptations?','Sends OBD mode 04: clears engine codes and freeze frame, resets fuel trims and learned values, and sets the readiness monitors to not complete (an emissions test will then fail until you have driven 2–3 trips). Engine off, ignition on. Only do this after a repair.','Reset'))return tOut('');
+  const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);tOut(`<p class="note">${ok?'Engine adaptations and codes reset. Start the engine and let it idle 2–3 minutes before driving.':'The engine did not confirm the reset (try with the engine off, ignition on).'}</p>`)}};
+
 $('bConnect').onclick=()=>connect(false);$('bDemo').onclick=()=>connect(true);$('bDisc').onclick=disconnect;
-$('bLive').onclick=()=>{live=!live;$('bLive').textContent=live?'Stop live':'Start live';if(live)liveLoop()};
+$('bLive').onclick=()=>{live=!live;$('bLive').textContent=live?'Stop live':'Start live';if(live){if(paused)$('bPause').click();liveLoop()}};
 $('bAn').onclick=async()=>{if(elm&&!busy){try{R.car.voltage=await elm.at('ATRV');$('sV').textContent=R.car.voltage}catch(e){}}renderAnalysis()};
 $('bCsv').onclick=exportCsv;$('bJson').onclick=exportJson;$('bLiveCsv').onclick=exportLive;
 $('bTxt').onclick=async()=>{try{await navigator.clipboard.writeText(textReport());repNote('Report copied: paste it into a message or note.')}catch(e){repNote('Copy failed; use Export CSV instead.')}};
@@ -547,15 +737,16 @@ $('bFind').onclick=findModules;$('bFull').onclick=fullCheck;$('bClearAll').oncli
 $('bCalReset').onclick=()=>{try{localStorage.removeItem('td-voff')}catch(e){}if(elm)vread();repNote('Voltage correction removed.')};
 $('bCodes').onclick=readCodes;$('bPsa').onclick=readModule;$('bModClear').onclick=clearModule;$('bScan').onclick=scanAll;
 $('psaMod').onchange=()=>{$('cTx').hidden=$('cRx').hidden=$('psaMod').value!=='c'};
-$('brand').onchange=()=>{fillMods();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
+$('brand').onchange=()=>{fillMods();fillModels();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
 $('bClear').onclick=async()=>{if(!await ask('Clear trouble codes?','This erases stored codes and resets readiness monitors. Engine off, ignition on. Fix the cause first or the light returns.'))return;try{const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);$('mil').textContent=ok?'Codes cleared.':'The car did not confirm the clear.';if(ok)readCodes()}catch(e){$('mil').textContent=e.message}};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy failed'}setTimeout(()=>$('bCopy').textContent='Copy log',1500)};
-document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','rep','log'])$('t-'+s).hidden=s!==b.dataset.t});
+document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','svc','tst','rep','log'])$('t-'+s).hidden=s!==b.dataset.t;if(b.dataset.t==='live')drawGraph();if(b.dataset.t==='svc')renderCar()});
+$('brand').innerHTML=Object.entries(BRANDS).map(([k,b])=>`<option value="${k}">${esc(b.name)}</option>`).join('');
 try{const p=localStorage.getItem('td-proto');if(p)$('proto').value=p;const b=localStorage.getItem('td-brand');if(b&&BRANDS[b])$('brand').value=b}catch(e){}
-fillMods();
+fillMods();fillModels();renderPick();
 $('proto').onchange=()=>{try{localStorage.setItem('td-proto',$('proto').value)}catch(e){}};
 if(!navigator.bluetooth)log('Web Bluetooth not available in this browser/frame. Demo mode still works.');
-renderGrid({});
+renderGrid({});drawGraph();
 }
 </script>
 </body>
