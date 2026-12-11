@@ -55,13 +55,14 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
 <body>
 <div class="wrap">
   <h1>ThinkDiag OBD reader</h1>
-  <p class="sub">For the ThinkDiag TKD01 over Bluetooth, tuned for Peugeot. Chrome on Android, ignition on.</p>
+  <p class="sub">For the ThinkDiag TKD01 over Bluetooth, Peugeot/Citroën and VW group, per module. Chrome on Android, ignition on.</p>
 
   <div class="bar">
     <button class="pri" id="bConnect">Connect ThinkDiag</button>
     <button id="bDemo">Demo car</button>
     <button id="bDisc" disabled>Disconnect</button>
-    <label>Protocol <select id="proto"><option value="0">Auto</option><option value="6">CAN 11bit 500k (Peugeot 2008+)</option><option value="5">KWP fast init (older)</option><option value="3">ISO 9141-2 (older)</option></select></label>
+    <label>Car <select id="brand"><option value="psa">Peugeot / Citroën</option><option value="vw">VW / Audi / Skoda / Seat</option></select></label>
+    <label>Protocol <select id="proto"><option value="0">Auto</option><option value="6">CAN 11bit 500k (most 2008+ cars)</option><option value="5">KWP fast init (older)</option><option value="3">ISO 9141-2 (older)</option></select></label>
   </div>
 
   <div class="status" id="status"><span><i class="dot" id="dot"></i><b id="sState">Not connected</b></span><span>Adapter <b id="sAd">-</b></span><span>Battery <b id="sV">-</b></span><span>Protocol <b id="sP">-</b></span><span>VIN <b id="sVin">-</b></span></div>
@@ -71,7 +72,7 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
   <div class="tabs" role="tablist">
     <button role="tab" data-t="live" aria-selected="true">Live data</button>
     <button role="tab" data-t="codes">Trouble codes</button>
-    <button role="tab" data-t="psa">Peugeot ECU</button>
+    <button role="tab" data-t="psa">Modules</button>
     <button role="tab" data-t="log">Adapter log</button>
   </div>
 
@@ -88,10 +89,16 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
 
   <section id="t-psa" hidden>
     <div class="bar">
-      <select id="psaMod"><option value="6A8,688">Engine ECU (6A8/688)</option><option value="752,652">BSI body computer (752/652)</option><option value="7E0,7E8">OBD engine (7E0/7E8)</option></select>
-      <button id="bPsa" disabled>Read module</button>
+      <select id="psaMod" aria-label="Module"></select>
+      <input id="cTx" placeholder="tx id, e.g. 6A8" size="7" hidden aria-label="Request CAN id">
+      <input id="cRx" placeholder="rx id, e.g. 688" size="7" hidden aria-label="Response CAN id">
     </div>
-    <p class="note">Experimental: Peugeot ECUs on CAN with their own IDs, UDS first, KWP2000 fallback. Read-only.</p>
+    <div class="bar">
+      <button id="bPsa" disabled>Read module</button>
+      <button id="bModClear" disabled>Clear module codes…</button>
+      <button id="bScan" disabled>Scan all modules</button>
+    </div>
+    <p class="note" id="modNote">Experimental: talks to each control unit on CAN by its own IDs, UDS first (KWP2000 fallback on Peugeot). IDs marked “?” are unconfirmed. VW: 2013+ (MQB, UDS); older VWs use TP2.0, which this adapter mode cannot reach.</p>
     <div id="psaOut"></div>
   </section>
 
@@ -143,12 +150,22 @@ class BleLink extends Link{
  async write(s){const b=new TextEncoder().encode(s);for(let i=0;i<b.length;i+=20){const c=b.slice(i,i+20);if(this.w.properties.writeWithoutResponse)await this.w.writeValueWithoutResponse(c);else await this.w.writeValue(c)}}
  async close(){try{this.dev.gatt.disconnect()}catch(e){}}}
 
-const VIN='VF3LBBHZHFS012345';
+const SIMCARS={
+ psa:{name:'Demo Peugeot 308 1.6 BlueHDi',vin:'VF3LBBHZHFS012345',mods:{
+  '6A8':{id:{F190:'VF3LBBHZHFS012345',F187:'9810234580',F195:'SW 1037541234'},dtc:'03 80 00 2F 20 02 00 08 24 63 00 08'},
+  '6AD':{id:{F187:'9806789980',F195:'ESP 9.1'},dtc:'40 35 00 09'},'772':{id:{F187:'9811451880'},dtc:''},
+  '752':{id:{F187:'9824538580',F195:'BSI 2010 V4'},dtc:'C1 00 00 08'}}},
+ vw:{name:'Demo VW Golf 7 2.0 TDI',vin:'WVWZZZAUZHW123456',mods:{
+  '7E0':{id:{F190:'WVWZZZAUZHW123456',F197:'R4 2.0L EDC',F187:'04L906021DT',F189:'6402'},dtc:'24 63 00 08'},
+  '7E1':{id:{F197:'DSG 0D9',F187:'0D9300012C'},dtc:''},'713':{id:{F197:'ESP MQB',F187:'5Q0907379Q'},dtc:''},
+  '715':{id:{F197:'Airbag VW8',F187:'5Q0959655BJ'},dtc:'80 01 00 08'},'70E':{id:{F197:'BCM MQB',F187:'5Q0937084CQ'},dtc:''},
+  '714':{id:{F197:'KOMBI',F187:'5G0920740B'},dtc:''},'710':{id:{F197:'GW MQB',F187:'5Q0907530AA'},dtc:'C1 55 00 08'},
+  '712':{id:{F197:'EPS ZFLS',F187:'5Q1909144R'},dtc:''}}}};
 const frames=p=>{const h=a=>hex(a);if(p.length<=7)return[h(p)];const o=[p.length.toString(16).padStart(3,'0').toUpperCase(),'0:'+h(p.slice(0,6))];let r=p.slice(6),n=1;while(r.length){const f=r.slice(0,7);while(f.length<7)f.push(0);o.push((n%16).toString(16).toUpperCase()+':'+h(f));r=r.slice(7);n++}return o};
 const hb=s=>s.split(' ').map(x=>parseInt(x,16));
 const asc=s=>[...s].map(c=>c.charCodeAt(0));
 class SimLink extends Link{
- async open(){this.t0=Date.now();this.hdr=0x7DF;this.cleared=false;return 'Demo Peugeot 308 1.6 BlueHDi'}
+ async open(){this.t0=Date.now();this.hdr=0x7DF;this.cleared=false;this.car=SIMCARS[$('brand').value];this.mods=JSON.parse(JSON.stringify(this.car.mods));return this.car.name}
  pid(p){const t=(Date.now()-this.t0)/1000,rpm=850+1400*(.5+.5*Math.sin(t/3)),sp=Math.max(0,55+45*Math.sin(t/7)),k=(rpm-850)/1400,w2=v=>[(v>>8)&255,v&255];
   const v={0x04:[25+30*k|0],0x05:[Math.min(90,20+t*2)+40|0],0x0B:[100+80*k|0],0x0C:w2(rpm*4|0),0x0D:[sp|0],0x0F:[68],0x10:w2((5+rpm/60)*100|0),0x11:[15+60*k|0],0x1F:w2(t|0),0x21:[0,42],0x23:w2((30000+60000*k)/10|0),0x2F:[158],0x31:[1,44],0x33:[101],0x42:w2(14150+50*Math.sin(t)|0),0x46:[52],0x5C:[Math.min(95,15+t*1.5)+40|0]};
   if(v[p])return v[p];
@@ -157,11 +174,16 @@ class SimLink extends Link{
  answer(c){c=c.toUpperCase().replace(/ /g,'');
   if(c==='ATZ')return['','ELM327 v1.5'];if(c==='ATI')return['ELM327 v1.5 (demo)'];if(c==='ATRV')return['14.2V'];if(c==='ATDPN')return['A6'];
   if(c.startsWith('ATSH')){this.hdr=parseInt(c.slice(4),16);return['OK']}if(c.startsWith('AT'))return['OK'];
-  if(this.hdr===0x6A8){if(c==='1003')return frames(hb('50 03 00 32 01 F4'));if(c==='22F190')return frames([0x62,0xF1,0x90,...asc(VIN)]);if(c==='22F187')return frames([0x62,0xF1,0x87,...asc('9810234580')]);if(c==='22F195')return frames([0x62,0xF1,0x95,...asc('SW 1037541234')]);if(c==='1902FF')return frames(hb('59 02 FF 03 80 00 2F 20 02 00 08 24 63 00 08'));return frames([0x7F,parseInt(c.slice(0,2),16),c.startsWith('22')?0x31:0x11])}
+  const mod=this.mods[this.hdr.toString(16).toUpperCase()];
+  if(mod&&/^(10|14|18|19|1A|21|22)/.test(c)){const sid=parseInt(c.slice(0,2),16),neg=n=>frames([0x7F,sid,n]);
+   if(c==='1003')return frames(hb('50 03 00 32 01 F4'));if(c==='10C0')return this.car===SIMCARS.psa?frames([0x50,0xC0]):neg(0x12);
+   if(sid===0x22){const v=mod.id[c.slice(2)];return v?frames([0x62,...hb2(c.slice(2)),...asc(v)]):neg(0x31)}
+   if(sid===0x19)return frames([0x59,2,0xFF,...(mod.dtc?hb(mod.dtc):[])]);
+   if(sid===0x14){mod.dtc='';return['54']}return neg(0x11)}
   if(this.hdr!==0x7DF&&this.hdr!==0x7E0)return['NO DATA'];
   if(c.startsWith('01')&&c.length===4){const p=parseInt(c.slice(2),16),d=this.pid(p);return d?frames([0x41,p,...d]):['NO DATA']}
   if(c==='03')return this.cleared?['43 00']:frames(hb('43 02 03 80 20 02'));if(c==='07')return this.cleared?['47 00']:frames(hb('47 01 04 01'));if(c==='0A')return['4A 00'];
-  if(c==='04'){this.cleared=true;return['44']}if(c==='0902')return frames([0x49,2,1,...asc(VIN)]);return['NO DATA']}
+  if(c==='04'){this.cleared=true;return['44']}if(c==='0902')return frames([0x49,2,1,...asc(this.car.vin)]);return['NO DATA']}
  async write(s){for(const c of s.split('\r'))if(c){await sleep(15);this.feed(this.answer(c).join('\r')+'\r\r>')}}
  describe(){return 'demo adapter (no Bluetooth)'}async close(){}}
 
@@ -194,13 +216,24 @@ const ab=d=>d[0]*256+d[1];
 const PIDS={0x0C:['Engine RPM','rpm',2,d=>ab(d)/4],0x0D:['Vehicle speed','km/h',1,d=>d[0]],0x05:['Coolant temp','°C',1,d=>d[0]-40],0x04:['Engine load','%',1,d=>d[0]*100/255],0x0B:['Manifold pressure','kPa',1,d=>d[0]],0x10:['MAF air flow','g/s',2,d=>ab(d)/100],0x11:['Throttle','%',1,d=>d[0]*100/255],0x0F:['Intake air temp','°C',1,d=>d[0]-40],0x23:['Fuel rail pressure','bar',2,d=>ab(d)/10],0x42:['Module voltage','V',2,d=>ab(d)/1000],0x2F:['Fuel level','%',1,d=>d[0]*100/255],0x5C:['Oil temp','°C',1,d=>d[0]-40],0x06:['Short fuel trim','%',1,d=>(d[0]-128)*100/128],0x07:['Long fuel trim','%',1,d=>(d[0]-128)*100/128],0x0E:['Timing advance','°',1,d=>d[0]/2-64],0x1F:['Run time','s',2,ab],0x2C:['Commanded EGR','%',1,d=>d[0]*100/255],0x31:['Km since codes cleared','km',2,ab],0x21:['Km with MIL on','km',2,ab],0x33:['Barometric','kPa',1,d=>d[0]],0x46:['Ambient temp','°C',1,d=>d[0]-40],0x49:['Accelerator pedal','%',1,d=>d[0]*100/255],0x5E:['Fuel rate','L/h',2,d=>ab(d)/20]};
 const DTC={P0100:'MAF circuit',P0101:'MAF range/performance',P0105:'MAP circuit',P0110:'Intake air temp circuit',P0115:'Coolant temp circuit',P0117:'Coolant temp low',P0118:'Coolant temp high',P0120:'Throttle/pedal sensor A',P0171:'Too lean (bank 1)',P0172:'Too rich (bank 1)',P0190:'Fuel rail pressure sensor',P0201:'Injector cyl 1',P0202:'Injector cyl 2',P0203:'Injector cyl 3',P0204:'Injector cyl 4',P0234:'Turbo overboost',P0299:'Turbo underboost',P0300:'Random misfire',P0301:'Misfire cyl 1',P0302:'Misfire cyl 2',P0303:'Misfire cyl 3',P0304:'Misfire cyl 4',P0325:'Knock sensor',P0335:'Crankshaft sensor',P0340:'Camshaft sensor',P0380:'Glow plug circuit A',P0400:'EGR flow',P0401:'EGR flow insufficient',P0403:'EGR control circuit',P0420:'Catalyst efficiency low',P0440:'EVAP system',P0480:'Cooling fan 1 circuit',P0500:'Vehicle speed sensor',P0505:'Idle control',P0562:'System voltage low',P0563:'System voltage high',P0600:'Serial communication link',P0605:'ECU ROM error',P0700:'Gearbox fault (MIL request)',P2002:'DPF efficiency low',P2463:'DPF soot accumulation',P242F:'DPF ash restriction',P2452:'DPF pressure sensor circuit',P2453:'DPF pressure sensor range',P20E8:'AdBlue pressure too low',P20EE:'SCR NOx catalyst efficiency low'};
 const dtc=(a,b)=>'PCBU'[a>>6]+((a>>4)&3)+(a&15).toString(16).toUpperCase()+b.toString(16).padStart(2,'0').toUpperCase();
-const ddesc=c=>DTC[c]||('13'.includes(c[1])?'Manufacturer specific (PSA)':({P:'Powertrain',C:'Chassis',B:'Body',U:'Network'}[c[0]]+', generic'));
+const ddesc=c=>DTC[c]||('13'.includes(c[1])?`Manufacturer specific (${brand().name})`:({P:'Powertrain',C:'Chassis',B:'Body',U:'Network'}[c[0]]+', generic'));
 const find=(ms,pre)=>{for(const m of ms)if(pre.every((x,i)=>m[i]===x))return m.slice(pre.length);return null};
 async function readPid(p){const d=find(await elm.req('01'+p.toString(16).padStart(2,'0').toUpperCase()),[0x41,p]),P=PIDS[p];return d&&d.length>=P[2]?P[3](d):null}
 async function supported(){const s=new Set();for(let b=0;b<=0xC0;b+=32){const d=find(await elm.req('01'+b.toString(16).padStart(2,'0').toUpperCase()),[0x41,b]);if(!d||d.length<4)break;for(let i=0;i<32;i++)if(d[i>>3]&(128>>(i&7)))s.add(b+i+1);if(!s.has(b+32))break}return s}
 async function dtcs(mode){const sid=parseInt(mode,16)+0x40,out=[];for(const m of await elm.req(mode,10000)){if(m[0]!==sid)continue;let p=elm.can?m.slice(2,2+m[1]*2):m.slice(1);for(let i=0;i+1<p.length;i+=2){if(!p[i]&&!p[i+1])continue;const c=dtc(p[i],p[i+1]);if(!out.includes(c))out.push(c)}}return out}
 async function vin(){const ms=(await elm.req('0902',10000)).filter(m=>m[0]===0x49&&m[1]===2);if(!ms.length)return null;const raw=elm.can?ms[0].slice(3):ms.sort((a,b)=>a[2]-b[2]).flatMap(m=>m.slice(3));const v=String.fromCharCode(...raw.filter(b=>b>32&&b<127));return v.length>=17?v.slice(-17):v||null}
-const WMI={VF3:'Peugeot',VR3:'Peugeot',VF7:'Citroën',VR7:'Citroën/DS',VXK:'Opel (PSA)'};
+const WMI={VF3:'Peugeot',VR3:'Peugeot',VF7:'Citroën',VR7:'Citroën/DS',VXK:'Opel (PSA)',WVW:'Volkswagen',WVG:'Volkswagen SUV',WV1:'VW Commercial',WV2:'VW Commercial',WAU:'Audi',WA1:'Audi SUV',TMB:'Skoda',VSS:'Seat',WUA:'Audi Sport','3VW':'Volkswagen (Mexico)','9BW':'Volkswagen (Brazil)',LFV:'FAW-Volkswagen'};
+/* name, request id, response id, unconfirmed? */
+const BRANDS={
+ psa:{name:'PSA',wmi:['VF3','VR3','VF7','VR7','VXK','8AD','9V8'],kwp:true,mods:[
+  ['Engine (CMM)','6A8','688'],['Automatic gearbox (BVA)','6A9','689',1],['ABS / ESP','6AD','68D',1],['Airbag','772','672',1],
+  ['BSI body computer','752','652'],['Telematics / radio','764','664',1],['OBD engine (generic)','7E0','7E8']]},
+ vw:{name:'VAG',wmi:['WVW','WVG','WV1','WV2','WAU','WA1','TMB','VSS','WUA','3VW','9BW','LFV'],kwp:false,mods:[
+  ['01 Engine','7E0','7E8'],['02 Gearbox','7E1','7E9'],['03 ABS / brakes','713','77D'],['08 Climate control','746','7B0',1],
+  ['09 Central electrics','70E','778'],['15 Airbag','715','77F'],['16 Steering column','70C','776',1],['17 Instruments','714','77E'],
+  ['19 Gateway','710','77A'],['44 Power steering','712','77C'],['76 Park assist','70A','774',1]]}};
+const brand=()=>BRANDS[$('brand').value];
+function fillMods(){$('psaMod').innerHTML=brand().mods.map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1]}/${m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true}
 
 /* ---------- gauges ---------- */
 function gauge(el,label,max,step,unit){const R=100,cx=120,cy=118,a0=-225,a1=45,pt=(a,r)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
@@ -214,13 +247,14 @@ const setRpm=gauge($('gRpm'),'Engine',6000,1000,'rpm'),setSpd=gauge($('gSpd'),'S
 let link=null,elm=null,sup=new Set(),live=false;
 const fmtv=(v,u)=>v==null?'-':(Math.abs(v)>=100||Number.isInteger(v)?Math.round(v):v.toFixed(1))+' '+u;
 function setState(t,k){$('sState').textContent=t;$('dot').className='dot '+(k||'')}
-function enable(on){for(const b of ['bLive','bCodes','bClear','bPsa','bProbe','bDisc'])$(b).disabled=!on;$('bConnect').disabled=$('bDemo').disabled=on}
+function enable(on){for(const b of ['bLive','bCodes','bClear','bPsa','bModClear','bScan','bProbe','bDisc'])$(b).disabled=!on;$('bConnect').disabled=$('bDemo').disabled=on}
 async function connect(demo){
  link=demo?new SimLink():new BleLink();setState('Connecting…');
  try{const name=await link.open();$('bProbe').disabled=false;$('bDisc').disabled=false;elm=new Elm(link);setState('Talking to '+name+'…');
   await elm.init($('proto').value);
   $('sAd').textContent=elm.id||'?';$('sV').textContent=await elm.at('ATRV');$('sP').textContent=PROTO[elm.protocol]||elm.protocol;
-  const v=await vin();$('sVin').textContent=v?v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:''):'not reported';
+  const v=await vin();if(v)for(const [k,b] of Object.entries(BRANDS))if(b.wmi.includes(v.slice(0,3))&&$('brand').value!==k){$('brand').value=k;fillMods()}
+  $('sVin').textContent=v?v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:''):'not reported';
   sup=await supported();$('liveInfo').textContent=sup.size+' live values supported by this car.';
   enable(true);setState('Connected to '+name,'on');renderGrid({})}
  catch(e){log('!',e.message);setState(e.name==='NotFoundError'?'No device chosen':e.message,'err');
@@ -236,29 +270,56 @@ async function readCodes(){$('codeOut').innerHTML='<p class="note">Reading…</p
  try{const s=find(await elm.req('0101'),[0x41,1]);$('mil').textContent=s?`Check engine light ${s[0]&128?'ON':'off'}, ${s[0]&127} stored code(s).`:'';
   let h='';for(const [m,l] of [['03','Stored'],['07','Pending'],['0A','Permanent']]){const c=await dtcs(m);h+=`<h2>${l} codes: ${c.length||'none'}</h2><ul class="codes">${c.map(x=>`<li><code>${esc(x)}</code><span>${esc(ddesc(x))}</span></li>`).join('')}</ul>`}
   $('codeOut').innerHTML=h}catch(e){$('codeOut').innerHTML=`<p class="note">${esc(e.message)}</p>`}}
-async function readPsa(){const [tx,rx]=$('psaMod').value.split(',');const o=$('psaOut');o.innerHTML='<p class="note">Opening session…</p>';
- try{if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
-  for(const c of ['ATSH'+tx,'ATCRA'+rx,'ATFCSH'+tx,'ATFCSD300000','ATFCSM1','ATSTFF'])await elm.at(c);
-  let kind='UDS?';for(const [r,k] of [['1003','UDS'],['10C0','KWP2000']])if((await elm.req(r)).some(m=>m[0]===0x50)){kind=k;break}
-  const rq=async(c,pos)=>(await elm.req(c,8000)).find(m=>m[0]===pos)||null,txt=b=>{const s=String.fromCharCode(...b.filter(x=>x>=32&&x<127)).trim();return s.length>=Math.max(2,b.length/2)?s:hex(b)};
-  const id=[];if(kind.startsWith('UDS'))for(const [d,n] of [['F190','VIN'],['F187','Part number'],['F18C','ECU serial'],['F191','Hardware'],['F195','Software'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
-  if(!id.length){const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))])}
-  let codes=[];const u=await rq('1902FF',0x59);
-  if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)codes.push([dtc(a,b)+'-'+f.toString(16).padStart(2,'0').toUpperCase(),[[1,'failed now'],[4,'pending'],[8,'confirmed'],[128,'warning lamp']].filter(([x])=>st&x).map(([,n])=>n).join(', ')])}}
-  else{const k=await rq('1800FF00',0x58);if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)codes.push([dtc(r[i],r[i+1]),'status '+r[i+2].toString(16)])}}
-  o.innerHTML=`<p class="note">Protocol: ${esc(kind)}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned; the module may not exist at these IDs.</p>'}</div><h2>Module codes: ${codes.length||'none'}</h2><ul class="codes">${codes.map(([c,f])=>`<li><code>${esc(c)}</code><span>${esc(ddesc(c.slice(0,5)))} · ${esc(f)}</span></li>`).join('')}</ul>`}
- catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}
- finally{for(const c of ['ATCRA','ATFCSM0','ATSH7DF','ATST32'])try{await elm.at(c)}catch(e){}}}
+const hx=v=>v.toString(16).padStart(2,'0').toUpperCase();
+const txt=b=>{const s=String.fromCharCode(...b.filter(x=>x>=32&&x<127)).trim();return s.length>=Math.max(2,b.length/2)?s:hex(b)};
+const STAT=[[1,'failed now'],[4,'pending'],[8,'confirmed'],[128,'warning lamp']];
+function curMod(){const v=$('psaMod').value;if(v==='c'){const tx=$('cTx').value.trim().toUpperCase(),rx=$('cRx').value.trim().toUpperCase();if(!/^[0-9A-F]{3}$/.test(tx)||!/^[0-9A-F]{3}$/.test(rx))throw new Error('Enter 3-digit hex CAN ids, e.g. 6A8 and 688.');return ['Custom module',tx,rx]}return brand().mods[+v]}
+async function modOpen(tx,rx){if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
+ for(const c of ['ATSH'+tx,'ATCRA'+rx,'ATFCSH'+tx,'ATFCSD300000','ATFCSM1','ATSTFF'])await elm.at(c);
+ const tries=[['1003','UDS']];if(brand().kwp)tries.push(['10C0','KWP2000']);
+ let heard=false;for(const [r,k] of tries){const ms=await elm.req(r);if(ms.length)heard=true;if(ms.some(m=>m[0]===0x50))return k}
+ return heard?'UDS?':null}
+async function modClose(){for(const c of ['ATCRA','ATFCSM0','ATSH7DF','ATST32'])try{await elm.at(c)}catch(e){}}
+const rq=async(c,pos,ms=8000)=>(await elm.req(c,ms)).find(m=>m[0]===pos)||null;
+async function modIdent(kind){const id=[];
+ if(kind!=='KWP2000')for(const [d,n] of [['F190','VIN'],['F197','System name'],['F187','Part number'],['F189','Software version'],['F195','Software'],['F191','Hardware'],['F18C','Serial'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
+ if(!id.length&&brand().kwp){const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))])}
+ return id}
+async function modDtcs(kind){const codes=[];
+ const u=kind!=='KWP2000'&&(await rq('1902FF',0x59)||await rq('19020C',0x59)||await rq('190208',0x59));
+ if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)codes.push([dtc(a,b)+'-'+hx(f),STAT.filter(([x])=>st&x).map(([,n])=>n).join(', ')||'status '+hx(st)])}return codes}
+ if(brand().kwp){const k=await rq('1800FF00',0x58);if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)codes.push([dtc(r[i],r[i+1]),'status '+hx(r[i+2])])}}
+ return codes}
+const codeList=codes=>`<ul class="codes">${codes.map(([c,f])=>`<li><code>${esc(c)}</code><span>${esc(ddesc(c.slice(0,5)))} · ${esc(f)}</span></li>`).join('')}</ul>`;
+let busy=false;
+async function withMod(fn){if(busy)return;busy=true;const o=$('psaOut');try{if(live)$('bLive').click();await fn(o)}catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}finally{await modClose();busy=false}}
+const readModule=()=>withMod(async o=>{const [n,tx,rx]=curMod();o.innerHTML=`<p class="note">Opening ${esc(n)}…</p>`;
+ const kind=await modOpen(tx,rx);if(!kind){o.innerHTML=`<p class="note">${esc(n)}: no reply at ${tx}/${rx}. Module not fitted, wrong car brand selected, or different IDs on this model.</p>`;return}
+ const id=await modIdent(kind),codes=await modDtcs(kind);
+ o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes: ${codes.length||'none'}</h2>${codeList(codes)}`});
+async function clearModule(){let m;try{m=curMod()}catch(e){$('psaOut').innerHTML=`<p class="note">${esc(e.message)}</p>`;return}
+ if(!await ask(`Clear codes in ${m[0]}?`,'Erases the fault memory of this module only. Engine off, ignition on. Fix the cause first or the fault returns.'))return;
+ await withMod(async o=>{const kind=await modOpen(m[1],m[2]);if(!kind){o.innerHTML='<p class="note">No reply from this module.</p>';return}
+  const ok=kind==='KWP2000'?await rq('14FF00',0x54):await rq('14FFFFFF',0x54);
+  o.innerHTML=`<p class="note">${ok?esc(m[0])+': codes cleared.':'The module did not confirm the clear (it may need the engine off or a security unlock).'}</p>`})}
+const scanAll=()=>withMod(async o=>{const rows=[],mods=brand().mods;
+ for(const [i,[n,tx,rx]] of mods.entries()){o.innerHTML=`<p class="note">Scanning ${i+1}/${mods.length}: ${esc(n)}…</p>`+rows.join('');
+  const kind=await modOpen(tx,rx);if(!kind){rows.push(`<div class="cell"><span>${esc(n)}</span><b style="color:var(--mute)">no reply</b></div>`);continue}
+  const codes=await modDtcs(kind);rows.push(`<div class="cell"><span>${esc(n)}</span><b>${codes.length?codes.length+' code'+(codes.length>1?'s':''):'OK'}</b></div>${codes.length?codeList(codes):''}`)}
+ o.innerHTML=`<h2>All modules</h2><div>${rows.join('')}</div>`});
 async function probe(){log('--- probe ---');log(link.describe());for(const c of ['ATZ','ATI','AT@1','ATRV','0100']){link.buf='';log('>',c);await link.write(c+'\r');await sleep(2500);const r=link.buf;link.buf='';log('<',r?hex(asc(r))+'  '+JSON.stringify(r):'(nothing)')}log('--- end ---')}
 function ask(t,m){return new Promise(res=>{$('dlgT').textContent=t;$('dlgM').textContent=m;$('dlg').classList.add('open');$('dlgYes').focus();const done=v=>{$('dlg').classList.remove('open');$('dlgYes').onclick=$('dlgNo').onclick=null;res(v)};$('dlgYes').onclick=()=>done(true);$('dlgNo').onclick=()=>done(false)})}
 
 $('bConnect').onclick=()=>connect(false);$('bDemo').onclick=()=>connect(true);$('bDisc').onclick=disconnect;
 $('bLive').onclick=()=>{live=!live;$('bLive').textContent=live?'Stop live':'Start live';if(live)liveLoop()};
-$('bCodes').onclick=readCodes;$('bPsa').onclick=readPsa;$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
+$('bCodes').onclick=readCodes;$('bPsa').onclick=readModule;$('bModClear').onclick=clearModule;$('bScan').onclick=scanAll;
+$('psaMod').onchange=()=>{$('cTx').hidden=$('cRx').hidden=$('psaMod').value!=='c'};
+$('brand').onchange=()=>{fillMods();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
 $('bClear').onclick=async()=>{if(!await ask('Clear trouble codes?','This erases stored codes and resets readiness monitors. Engine off, ignition on. Fix the cause first or the light returns.'))return;try{const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);$('mil').textContent=ok?'Codes cleared.':'The car did not confirm the clear.';if(ok)readCodes()}catch(e){$('mil').textContent=e.message}};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy failed'}setTimeout(()=>$('bCopy').textContent='Copy log',1500)};
 document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','log'])$('t-'+s).hidden=s!==b.dataset.t});
-try{const p=localStorage.getItem('td-proto');if(p)$('proto').value=p}catch(e){}
+try{const p=localStorage.getItem('td-proto');if(p)$('proto').value=p;const b=localStorage.getItem('td-brand');if(b&&BRANDS[b])$('brand').value=b}catch(e){}
+fillMods();
 $('proto').onchange=()=>{try{localStorage.setItem('td-proto',$('proto').value)}catch(e){}};
 if(!navigator.bluetooth)log('Web Bluetooth not available in this browser/frame. Demo mode still works.');
 renderGrid({});
