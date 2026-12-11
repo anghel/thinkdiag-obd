@@ -362,9 +362,9 @@ const readModule=()=>withMod(async o=>{const [n,tx,rx]=curMod();o.innerHTML=`<p 
  o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${codeTable(recs)}`});
 async function clearOne(tx,rx){const kind=await modOpen(tx,rx);if(!kind)return'no reply';const ms=await elm.req(kind==='KWP2000'?'14FF00':'14FFFFFF',8000);
  if(ms.some(m=>m[0]===0x54))return'ok';const n=ms.find(m=>m[0]===0x7F);return n&&n[2]===0x22?'conditions':'refused'}
-const CLEARMSG={ok:'codes cleared','no reply':'no reply',conditions:'refused: turn the engine off (ignition on) and try again',refused:'the module did not confirm the clear (it may need a security unlock)'};
+const CLEARMSG={ok:'codes cleared','no reply':'no reply',conditions:'refused: stop the engine, press Start once without the brake (ignition on), and try again',refused:'the module did not confirm the clear (it may need a security unlock)'};
 async function clearModule(){let m;try{m=curMod()}catch(e){$('psaOut').innerHTML=`<p class="note">${esc(e.message)}</p>`;return}
- if(!await ask(`Clear codes in ${m[0]}?`,'Erases the fault memory of this module only, then reads it again. Engine off, ignition on. A fault that comes straight back is real and current.','Clear codes'))return;
+ if(!await ask(`Clear codes in ${m[0]}?`,'Erases the fault memory of this module only, then reads it again. Engine off, ignition on (keyless: stop the engine, then press Start once without the brake). A fault that comes straight back is real and current.','Clear codes'))return;
  await withMod(async o=>{const r=await clearOne(m[1],m[2]);let back='';
   if(r==='ok'){await sleep(500);const kind=await modOpen(m[1],m[2]);const recs=kind?await modDtcs(kind):[];const old=R.modules[m[0]];R.modules[m[0]]={tx:m[1],rx:m[2],kind,present:true,ident:old?.ident||{},dtcs:recs,cleared:{before:old?old.dtcs.filter(isFault).length:null,time:new Date().toISOString()}};
    const f=recs.filter(isFault);back=f.length?`<p class="note">${f.length} came straight back (real, current faults):</p>${codeTable(recs,true)}`:'<p class="note">Nothing came back. Drive normally and re-scan in a few days.</p>'}
@@ -420,7 +420,7 @@ async function calibrate(){const meter=parseFloat(($('vMeter').value||'').replac
  repNote(`Adapter read ${raw.toFixed(2)} V, multimeter ${meter.toFixed(2)} V: a correction of ${(meter-raw>=0?'+':'')+(meter-raw).toFixed(2)} V is saved on this phone.`)}
 async function clearAll(){if(busy||!elm)return;const tgt=Object.entries(R.modules).filter(([,m])=>m.present&&m.dtcs.some(isFault)),obd=R.obd&&R.obd.codes.length;
  if(!tgt.length&&!obd){repNote('No faults to clear. Read codes and scan modules first.');return}
- if(!await ask('Clear faults and re-check?',`Clears ${[...tgt.map(([n])=>n),...(obd?['engine OBD codes']:[])].join(', ')}, then reads them again. Ignition on, engine off. Anything that comes straight back is a real, current fault.`,'Clear and re-check'))return;
+ if(!await ask('Clear faults and re-check?',`Clears ${[...tgt.map(([n])=>n),...(obd?['engine OBD codes']:[])].join(', ')}, then reads them again. Ignition on, engine off (keyless: stop the engine, then press Start once without the brake). Anything that comes straight back is a real, current fault.`,'Clear and re-check'))return;
  busy=true;const res=[];
  try{if(live)$('bLive').click();repNote('Clearing…');
   if(obd){const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);res.push('Engine OBD: '+(ok?'cleared':'not confirmed'))}
@@ -439,7 +439,7 @@ async function fullCheck(){if(busy||!elm)return;
   try{if(!loadFound().length&&!R.car.searched){await findCore(st)}
    st('Reading every module…');await scanList(allMods(),$('psaOut'),'All modules')}
   finally{await modClose();busy=false}
-  if(await ask('Full check, step 2 of 2','Now start the engine and let it idle (Park or neutral, handbrake on). The app waits for the engine, checks charging and records 30 seconds of live data.','Engine is running','Skip')){
+  if(await ask('Full check, step 2 of 2','Now start the engine (keyless: foot on the brake, press Start) and let it idle in Park or neutral with the handbrake on. The app waits for the engine, checks charging and records 30 seconds of live data.','Engine is running','Skip')){
    st('Waiting for the engine to run…');let rpm=0;const t0=Date.now();
    while(Date.now()-t0<60000){rpm=await readPid(0x0C)||0;if(rpm>400)break;await sleep(1000)}
    if(rpm>400){st('Engine running, letting the charging settle…');await sleep(4000);R.car.vRun=(await vread()).v;
