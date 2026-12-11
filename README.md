@@ -2,7 +2,7 @@
 
 Two front ends, same logic (ELM327 over Bluetooth LE + standard OBD-II + Peugeot/PSA UDS reads):
 
-- `docs/index.html` – Web Bluetooth page for Chrome on Android, live at https://anghel.github.io/thinkdiag-obd/. Peugeot/Citroën and VW group, per-module read/clear and scan-all (Modules tab). Has a **Demo car** mode.
+- `docs/index.html` – Web Bluetooth page for Chrome on Android, live at https://anghel.github.io/thinkdiag-obd/. Peugeot/Citroën and VW group, per-module read/clear and scan-all (Modules tab), code explanations, analysis and CSV/JSON export (Report tab). Has a **Demo car** mode.
 - `thinkdiag_obd/` – Python CLI for Windows (`bleak` BLE, or `--port COMx`).
 
 ## Phone (Android Chrome)

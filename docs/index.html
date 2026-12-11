@@ -13,7 +13,7 @@
    PICTURE: two round gauges (rpm, speed) with an orange needle, ruled readouts beneath.
    COLOUR and TYPE: night #141517, aluminium #e9eaec, orange #ff4f00 pointer; Geist.
    LAYOUT: status strip, gauges, tabs for live / codes / Peugeot / log. */
-:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f21);--ink:light-dark(#141517,#e9eaec);--mute:light-dark(#5d6168,#9a9ea6);--line:light-dark(#c9ccd1,#2f3236);--acc:#ff4f00;--ok:light-dark(#137a3a,#3ccf74);--bad:light-dark(#c4281c,#ff6a5c)}
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f21);--ink:light-dark(#141517,#e9eaec);--mute:light-dark(#5d6168,#9a9ea6);--line:light-dark(#c9ccd1,#2f3236);--acc:#ff4f00;--ok:light-dark(#137a3a,#3ccf74);--bad:light-dark(#c4281c,#ff6a5c);--warn:light-dark(#9a5b00,#ffb547)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
@@ -47,10 +47,26 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
 .dlg{position:fixed;inset:0;background:#0008;display:none;place-items:center;padding:16px;z-index:9}
 .dlg.open{display:grid}.dlg>div{background:var(--panel);border-radius:16px;padding:20px;max-width:420px}
 .dlg .bar{justify-content:flex-end;margin:16px 0 0}
+table.ct{width:100%;border-collapse:collapse;margin:6px 0 14px;font-size:15px}
+.ct th{text-align:left;font-size:13px;color:var(--mute);font-weight:500;border-bottom:1px solid var(--line);padding:6px 10px 6px 0}
+.ct td{border-bottom:1px solid var(--line);padding:9px 10px 9px 0;vertical-align:top}
+.ct code{font:500 15px 'Geist Mono',monospace;color:var(--acc);white-space:nowrap}
+.ct a,.an a{color:inherit}
+.b{display:inline-block;font-size:13px;line-height:1.5;padding:1px 9px;border-radius:99px;white-space:nowrap;font-weight:500}
+.b.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.b.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.b.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.b.info{background:color-mix(in srgb,var(--mute) 16%,transparent);color:var(--mute)}
+details{margin:2px 0 14px}summary{cursor:pointer;color:var(--mute);font-size:14px;padding:6px 0}
+.mono{font:12px/1.7 'Geist Mono',monospace;color:var(--mute);overflow-wrap:anywhere}
+.an{list-style:none;padding:0;margin:0}.an li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.an p{margin:0;grid-column:2;color:var(--mute);font-size:15px}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute);font-size:13px}}
 label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
 @media(prefers-reduced-motion:no-preference){.needle{transition:transform .5s cubic-bezier(.3,.7,.3,1)}}
 @media(max-width:600px){.gauges{gap:8px}.status{font-size:13px}}
 </style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <div class="wrap">
@@ -73,6 +89,7 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
     <button role="tab" data-t="live" aria-selected="true">Live data</button>
     <button role="tab" data-t="codes">Trouble codes</button>
     <button role="tab" data-t="psa">Modules</button>
+    <button role="tab" data-t="rep">Report</button>
     <button role="tab" data-t="log">Adapter log</button>
   </div>
 
@@ -100,6 +117,13 @@ label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
     </div>
     <p class="note" id="modNote">Experimental: talks to each control unit on CAN by its own IDs, UDS first (KWP2000 fallback on Peugeot). IDs marked “?” are unconfirmed. VW: 2013+ (MQB, UDS); older VWs use TP2.0, which this adapter mode cannot reach.</p>
     <div id="psaOut"></div>
+  </section>
+
+  <section id="t-rep" hidden>
+    <div class="bar"><button class="pri" id="bAn">Analyse</button><button id="bShare" hidden>Share report</button><button id="bTxt">Copy report</button></div>
+    <div class="bar"><button id="bCsv">Export CSV</button><button id="bJson">Export JSON</button><button id="bLiveCsv">Export live log</button></div>
+    <p class="note" id="repNote">Read trouble codes and scan modules first (live data adds more checks). Exports include everything read since you connected.</p>
+    <div id="anOut"></div>
   </section>
 
   <section id="t-log" hidden>
@@ -156,10 +180,10 @@ const SIMCARS={
   '6AD':{id:{F187:'9806789980',F195:'ESP 9.1'},dtc:'40 35 00 09'},'772':{id:{F187:'9811451880'},dtc:''},
   '752':{id:{F187:'9824538580',F195:'BSI 2010 V4'},dtc:'C1 00 00 08'}}},
  vw:{name:'Demo VW Golf 7 2.0 TDI',vin:'WVWZZZAUZHW123456',mods:{
-  '7E0':{id:{F190:'WVWZZZAUZHW123456',F197:'R4 2.0L EDC',F187:'04L906021DT',F189:'6402'},dtc:'24 63 00 08'},
+  '7E0':{id:{F190:'WVWZZZAUZHW123456',F197:'R4 2.0L EDC',F187:'04L906021DT',F189:'6402'},dtc:'24 63 00 08 00 91 AC 40 00 15 50 50 00 63 1E 40'},
   '7E1':{id:{F197:'DSG 0D9',F187:'0D9300012C'},dtc:''},'713':{id:{F197:'ESP MQB',F187:'5Q0907379Q'},dtc:''},
   '715':{id:{F197:'Airbag VW8',F187:'5Q0959655BJ'},dtc:'80 01 00 08'},'70E':{id:{F197:'BCM MQB',F187:'5Q0937084CQ'},dtc:''},
-  '714':{id:{F197:'KOMBI',F187:'5G0920740B'},dtc:''},'710':{id:{F197:'GW MQB',F187:'5Q0907530AA'},dtc:'C1 55 00 08'},
+  '714':{id:{F197:'KOMBI',F187:'5G0920740B'},dtc:'90 4C 29 09 00 63 1C 40'},'710':{id:{F197:'GW MQB',F187:'5Q0907530AA'},dtc:'C1 55 00 08'},
   '712':{id:{F197:'EPS ZFLS',F187:'5Q1909144R'},dtc:''}}}};
 const frames=p=>{const h=a=>hex(a);if(p.length<=7)return[h(p)];const o=[p.length.toString(16).padStart(3,'0').toUpperCase(),'0:'+h(p.slice(0,6))];let r=p.slice(6),n=1;while(r.length){const f=r.slice(0,7);while(f.length<7)f.push(0);o.push((n%16).toString(16).toUpperCase()+':'+h(f));r=r.slice(7);n++}return o};
 const hb=s=>s.split(' ').map(x=>parseInt(x,16));
@@ -244,7 +268,7 @@ function gauge(el,label,max,step,unit){const R=100,cx=120,cy=118,a0=-225,a1=45,p
 const setRpm=gauge($('gRpm'),'Engine',6000,1000,'rpm'),setSpd=gauge($('gSpd'),'Speed',200,20,'km/h');
 
 /* ---------- UI ---------- */
-let link=null,elm=null,sup=new Set(),live=false;
+let link=null,elm=null,sup=new Set(),live=false,R={car:{},obd:null,modules:{},live:[],lastLive:{}};
 const fmtv=(v,u)=>v==null?'-':(Math.abs(v)>=100||Number.isInteger(v)?Math.round(v):v.toFixed(1))+' '+u;
 function setState(t,k){$('sState').textContent=t;$('dot').className='dot '+(k||'')}
 function enable(on){for(const b of ['bLive','bCodes','bClear','bPsa','bModClear','bScan','bProbe','bDisc'])$(b).disabled=!on;$('bConnect').disabled=$('bDemo').disabled=on}
@@ -254,6 +278,7 @@ async function connect(demo){
   await elm.init($('proto').value);
   $('sAd').textContent=elm.id||'?';$('sV').textContent=await elm.at('ATRV');$('sP').textContent=PROTO[elm.protocol]||elm.protocol;
   const v=await vin();if(v)for(const [k,b] of Object.entries(BRANDS))if(b.wmi.includes(v.slice(0,3))&&$('brand').value!==k){$('brand').value=k;fillMods()}
+  R={car:{...carInfo(v),adapter:elm.id,voltage:$('sV').textContent,protocol:PROTO[elm.protocol]||elm.protocol,brand:$('brand').value,connected:new Date().toISOString()},obd:null,modules:{},live:[],lastLive:{}};
   $('sVin').textContent=v?v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:''):'not reported';
   sup=await supported();$('liveInfo').textContent=sup.size+' live values supported by this car.';
   enable(true);setState('Connected to '+name,'on');renderGrid({})}
@@ -265,11 +290,42 @@ function renderGrid(vals){$('liveGrid').innerHTML=livePids().map(p=>`<div class=
 async function liveLoop(){const vals={},fast=[0x0C,0x0D];let n=0;
  while(live&&elm){const t=Date.now(),rest=livePids().filter(p=>!fast.includes(p)),slow=rest.slice(n*3%Math.max(1,rest.length),n*3%Math.max(1,rest.length)+3);
   for(const p of [...fast,...slow]){if(!live)break;try{vals[p]=await readPid(p)}catch(e){log('!',e.message)}}
-  setRpm(vals[0x0C]);setSpd(vals[0x0D]);renderGrid(vals);n++;await sleep(Math.max(0,250-(Date.now()-t)))}}
+  setRpm(vals[0x0C]);setSpd(vals[0x0D]);renderGrid(vals);n++;R.lastLive={...vals};if(R.live.length<20000)R.live.push({t:new Date().toISOString(),p:{...vals}});await sleep(Math.max(0,250-(Date.now()-t)))}}
+/* ---------- explanations ---------- */
+const FTB={0:'',1:'general electrical failure',2:'general signal failure',3:'PWM/frequency signal failure',4:'internal failure of the unit',5:'programming failure',6:'algorithm-based failure',7:'mechanical failure',8:'bus signal/message failure',9:'component failure',
+0x11:'circuit short to ground',0x12:'circuit short to battery (+)',0x13:'circuit open',0x14:'short to ground or open',0x15:'short to battery or open',0x16:'circuit voltage too low',0x17:'circuit voltage too high',0x18:'current too low',0x19:'current too high',0x1A:'resistance too low',0x1B:'resistance too high',0x1C:'voltage out of range',0x1D:'current out of range',0x1E:'resistance out of range',0x1F:'intermittent circuit',
+0x21:'signal too low',0x22:'signal too high',0x23:'signal stuck low',0x24:'signal stuck high',0x25:'signal shape wrong',0x26:'signal changes too slowly',0x27:'signal changes too fast',0x28:'signal offset out of range',0x29:'signal invalid',0x2F:'signal erratic',
+0x31:'no signal',0x36:'signal frequency too low',0x37:'signal frequency too high',0x38:'signal frequency incorrect',
+0x41:'checksum failure',0x42:'memory failure',0x44:'data memory failure',0x45:'program memory failure',0x46:'calibration memory failure',0x47:'watchdog/safety processor failure',0x48:'supervision software failure',0x49:'internal electronic failure',0x4A:'wrong component installed',0x4B:'over temperature',
+0x51:'not programmed',0x52:'not activated',0x53:'deactivated',0x54:'missing calibration',0x55:'not configured (coding missing)',
+0x61:'signal calculation failure',0x62:'signals disagree',0x63:'protection time-out',0x64:'signal not plausible',0x65:'too few signal events',0x66:'too many signal events',0x67:'signal wrong after event',
+0x71:'actuator stuck',0x72:'stuck open',0x73:'stuck closed',0x74:'actuator slipping',0x75:'emergency position not reachable',0x76:'wrong mounting position',0x77:'commanded position not reached',0x78:'alignment/adjustment incorrect',0x79:'mechanical linkage failure',0x7A:'fluid leak or seal failure',0x7B:'fluid level low',
+0x81:'invalid data received',0x82:'message counter wrong',0x83:'message checksum wrong',0x84:'value below allowed range',0x85:'value above allowed range',0x86:'value invalid',0x87:'message missing',0x88:'bus off',
+0x91:'parameter out of range',0x92:'performance / incorrect operation',0x93:'no operation',0x94:'unexpected operation',0x95:'incorrect assembly',0x96:'component internal failure',0x97:'operation blocked',0x98:'over temperature'};
+const ftbText=f=>f in FTB?FTB[f]:'manufacturer-specific failure type';
+const OBDTYPE={Stored:'Confirmed emissions fault; it turns on the check-engine light.',Pending:'Seen on one drive; becomes stored if it happens again.',Permanent:'Cannot be cleared with a scanner; the engine computer removes it after checking the repair over several drives.'};
+const isFault=r=>r.kwp||(r.st&0xAF)!==0;
+const cap=s=>s&&s[0].toUpperCase()+s.slice(1);
+const fullCode=r=>r.code+(r.ftb!=null?'-'+hx(r.ftb):'');
+function sev(r){if(r.kwp)return['bad','Stored'];const s=r.st;if(s&1)return['bad','Active'];if(s&8)return['bad','Stored'];if(s&4)return['warn','Pending'];if(s&0xA2)return['warn','Intermittent'];return['info','Not tested']}
+function stText(r){if(r.kwp)return'stored fault (status '+hx(r.st)+')';const s=r.st,f=[];
+ if(s&1)f.push('failing right now');if(s&8)f.push('confirmed and stored in memory');else if(s&4)f.push('seen once, not yet confirmed');
+ if(s&0x20&&!(s&9))f.push('failed at some point since the last clear, OK now');if(s&2&&!(s&1))f.push('failed during this drive');if(s&0x80)f.push('warning lamp requested');
+ if(!f.length)f.push(s&0x50?'self-test has not run yet (normal after a battery disconnect or code clear), not a fault':'no fault flags set');return f.join('; ')}
+function explain(r){const t=r.ftb==null?'':ftbText(r.ftb);return ddesc(r.code)+(t?': '+t:'')+'. '+cap(stText(r))+'.'}
+const lookup=c=>'https://www.google.com/search?q='+encodeURIComponent((WMI[(R.car.vin||'').slice(0,3)]||brand().name)+' fault code '+c);
+const look=c=>` <a href="${lookup(c)}" target="_blank" rel="noopener">Look up</a>`;
+function codeTable(recs,compact){const faults=recs.filter(isFault),rest=recs.filter(r=>!isFault(r));
+ let h=faults.length?`<table class="ct stack"><thead><tr><th>Code</th><th>Status</th><th>Explanation</th></tr></thead><tbody>${faults.map(r=>{const [k,l]=sev(r);return`<tr><td><code>${esc(fullCode(r))}</code></td><td><span class="b ${k}">${l}</span></td><td>${esc(explain(r))}${look(r.code)}</td></tr>`}).join('')}</tbody></table>`:compact?'':'<p class="note">No faults.</p>';
+ if(rest.length)h+=`<details><summary>${rest.length} self-test entr${rest.length>1?'ies':'y'} not run yet (not faults)</summary><p class="note">The module lists every check it can run; these have not completed since the last clear or during this drive. They clear themselves after a normal drive.</p><p class="mono">${rest.map(r=>esc(fullCode(r))).join(' ')}</p></details>`;
+ return h}
 async function readCodes(){$('codeOut').innerHTML='<p class="note">Reading…</p>';
- try{const s=find(await elm.req('0101'),[0x41,1]);$('mil').textContent=s?`Check engine light ${s[0]&128?'ON':'off'}, ${s[0]&127} stored code(s).`:'';
-  let h='';for(const [m,l] of [['03','Stored'],['07','Pending'],['0A','Permanent']]){const c=await dtcs(m);h+=`<h2>${l} codes: ${c.length||'none'}</h2><ul class="codes">${c.map(x=>`<li><code>${esc(x)}</code><span>${esc(ddesc(x))}</span></li>`).join('')}</ul>`}
-  $('codeOut').innerHTML=h}catch(e){$('codeOut').innerHTML=`<p class="note">${esc(e.message)}</p>`}}
+ try{const s=find(await elm.req('0101'),[0x41,1]);const o={time:new Date().toISOString(),mil:s?!!(s[0]&128):null,count:s?s[0]&127:null,codes:[]};
+  $('mil').textContent=s?`Check engine light ${o.mil?'ON':'off'}, ${o.count} stored code(s).`:'';
+  for(const [m,l] of [['03','Stored'],['07','Pending'],['0A','Permanent']])for(const c of await dtcs(m))o.codes.push({code:c,type:l});
+  R.obd=o;
+  $('codeOut').innerHTML=o.codes.length?`<table class="ct stack"><thead><tr><th>Code</th><th>Type</th><th>Explanation</th></tr></thead><tbody>${o.codes.map(c=>`<tr><td><code>${esc(c.code)}</code></td><td><span class="b ${c.type==='Pending'?'warn':'bad'}">${c.type}</span></td><td>${esc(ddesc(c.code))}. ${OBDTYPE[c.type]}${look(c.code)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">No stored, pending or permanent engine codes.</p>'}
+ catch(e){$('codeOut').innerHTML=`<p class="note">${esc(e.message)}</p>`}}
 const hx=v=>v.toString(16).padStart(2,'0').toUpperCase();
 const txt=b=>{const s=String.fromCharCode(...b.filter(x=>x>=32&&x<127)).trim();return s.length>=Math.max(2,b.length/2)?s:hex(b)};
 const STAT=[[1,'failed now'],[4,'pending'],[8,'confirmed'],[128,'warning lamp']];
@@ -285,39 +341,98 @@ async function modIdent(kind){const id=[];
  if(kind!=='KWP2000')for(const [d,n] of [['F190','VIN'],['F197','System name'],['F187','Part number'],['F189','Software version'],['F195','Software'],['F191','Hardware'],['F18C','Serial'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
  if(!id.length&&brand().kwp){const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))])}
  return id}
-async function modDtcs(kind){const codes=[];
+async function modDtcs(kind){const recs=[];
  const u=kind!=='KWP2000'&&(await rq('1902FF',0x59)||await rq('19020C',0x59)||await rq('190208',0x59));
- if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)codes.push([dtc(a,b)+'-'+hx(f),STAT.filter(([x])=>st&x).map(([,n])=>n).join(', ')||'status '+hx(st)])}return codes}
- if(brand().kwp){const k=await rq('1800FF00',0x58);if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)codes.push([dtc(r[i],r[i+1]),'status '+hx(r[i+2])])}}
- return codes}
-const codeList=codes=>`<ul class="codes">${codes.map(([c,f])=>`<li><code>${esc(c)}</code><span>${esc(ddesc(c.slice(0,5)))} · ${esc(f)}</span></li>`).join('')}</ul>`;
+ if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)recs.push({code:dtc(a,b),ftb:f,st})}return recs}
+ if(brand().kwp){const k=await rq('1800FF00',0x58);if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)recs.push({code:dtc(r[i],r[i+1]),ftb:null,st:r[i+2],kwp:true})}}
+ return recs}
 let busy=false;
 async function withMod(fn){if(busy)return;busy=true;const o=$('psaOut');try{if(live)$('bLive').click();await fn(o)}catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}finally{await modClose();busy=false}}
+const modSummary=m=>{if(!m.present)return'no reply';const f=m.dtcs.filter(isFault).length,u=m.dtcs.length-f;return f?`${f} fault${f>1?'s':''}`:u?'OK · '+u+' not tested':'OK'};
 const readModule=()=>withMod(async o=>{const [n,tx,rx]=curMod();o.innerHTML=`<p class="note">Opening ${esc(n)}…</p>`;
- const kind=await modOpen(tx,rx);if(!kind){o.innerHTML=`<p class="note">${esc(n)}: no reply at ${tx}/${rx}. Module not fitted, wrong car brand selected, or different IDs on this model.</p>`;return}
- const id=await modIdent(kind),codes=await modDtcs(kind);
- o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes: ${codes.length||'none'}</h2>${codeList(codes)}`});
+ const kind=await modOpen(tx,rx);if(!kind){R.modules[n]={tx,rx,present:false};o.innerHTML=`<p class="note">${esc(n)}: no reply at ${tx}/${rx}. Module not fitted, wrong car brand selected, or different IDs on this model.</p>`;return}
+ const id=await modIdent(kind),recs=await modDtcs(kind);R.modules[n]={tx,rx,kind,present:true,ident:Object.fromEntries(id),dtcs:recs,time:new Date().toISOString()};
+ o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${codeTable(recs)}`});
 async function clearModule(){let m;try{m=curMod()}catch(e){$('psaOut').innerHTML=`<p class="note">${esc(e.message)}</p>`;return}
  if(!await ask(`Clear codes in ${m[0]}?`,'Erases the fault memory of this module only. Engine off, ignition on. Fix the cause first or the fault returns.'))return;
  await withMod(async o=>{const kind=await modOpen(m[1],m[2]);if(!kind){o.innerHTML='<p class="note">No reply from this module.</p>';return}
-  const ok=kind==='KWP2000'?await rq('14FF00',0x54):await rq('14FFFFFF',0x54);
+  const ok=kind==='KWP2000'?await rq('14FF00',0x54):await rq('14FFFFFF',0x54);if(ok&&R.modules[m[0]])R.modules[m[0]].dtcs=[];
   o.innerHTML=`<p class="note">${ok?esc(m[0])+': codes cleared.':'The module did not confirm the clear (it may need the engine off or a security unlock).'}</p>`})}
 const scanAll=()=>withMod(async o=>{const rows=[],mods=brand().mods;
  for(const [i,[n,tx,rx]] of mods.entries()){o.innerHTML=`<p class="note">Scanning ${i+1}/${mods.length}: ${esc(n)}…</p>`+rows.join('');
-  const kind=await modOpen(tx,rx);if(!kind){rows.push(`<div class="cell"><span>${esc(n)}</span><b style="color:var(--mute)">no reply</b></div>`);continue}
-  const codes=await modDtcs(kind);rows.push(`<div class="cell"><span>${esc(n)}</span><b>${codes.length?codes.length+' code'+(codes.length>1?'s':''):'OK'}</b></div>${codes.length?codeList(codes):''}`)}
- o.innerHTML=`<h2>All modules</h2><div>${rows.join('')}</div>`});
+  const kind=await modOpen(tx,rx);
+  if(!kind)R.modules[n]={tx,rx,present:false};else R.modules[n]={tx,rx,kind,present:true,ident:{},dtcs:await modDtcs(kind),time:new Date().toISOString()};
+  const m=R.modules[n],bad=m.present&&m.dtcs.some(isFault);
+  rows.push(`<div class="cell"><span>${esc(n)}</span><b style="color:${!m.present?'var(--mute)':bad?'var(--bad)':'var(--ok)'}">${esc(modSummary(m))}</b></div>${m.present&&m.dtcs.length?codeTable(m.dtcs,true):''}`)}
+ o.innerHTML=`<h2>All modules</h2><div>${rows.join('')}</div><p class="note">Open the Report tab for an analysis and export.</p>`});
+
+/* ---------- analysis ---------- */
+const VWMODEL={AU:'Golf 7',CD:'Golf 8',AW:'Polo (AW)','6R':'Polo (6R)','6C':'Polo (6C)','1K':'Golf 5/6 or Jetta','5K':'Golf 6','3C':'Passat B6/B7','3G':'Passat B8','5N':'Tiguan (5N)',AD:'Tiguan (AD)',A1:'T-Roc'};
+function carInfo(v){const c={vin:v};if(!v)return c;c.make=WMI[v.slice(0,3)];const y=v[9];c.year={A:2010,B:2011,C:2012,D:2013,E:2014,F:2015,G:2016,H:2017,J:2018,K:2019,L:2020,M:2021,N:2022,P:2023,R:2024,S:2025,T:2026,V:2027,W:2028,X:2029,Y:2030,1:2001,2:2002,3:2003,4:2004,5:2005,6:2006,7:2007,8:2008,9:2009}[y];
+ if(BRANDS.vw.wmi.includes(v.slice(0,3)))c.model=VWMODEL[v.slice(6,8)];return c}
+const RANK={bad:0,warn:1,ok:2,info:3};
+function analyse(){const A=[],add=(level,title,text)=>A.push({level,title,text}),c=R.car,mods=Object.entries(R.modules);
+ if(!c.vin&&!R.obd&&!mods.length)return[{level:'info',title:'Nothing read yet',text:'Connect, read trouble codes and scan modules, then analyse.'}];
+ const rpm=R.lastLive[0x0C],v=parseFloat(c.voltage);
+ if(!isNaN(v)){if(rpm>400){v<13?add('bad','Charging voltage low',`${v.toFixed(2)} V with the engine running: the alternator may not be charging.`):v>15?add('bad','Charging voltage high',`${v.toFixed(2)} V with the engine running: over-charging, check the alternator regulator.`):add('ok','Charging OK',`${v.toFixed(2)} V with the engine running.`)}
+  else if(v>=12.5)add('ok','Battery OK',`${v.toFixed(2)} V (engine off).`);
+  else if(v>=12.1)add('warn','Battery partly charged',`${v.toFixed(2)} V with the engine off is roughly 50–75% charge. A longer drive or a charger will help.`);
+  else add('bad','Battery low',`${v.toFixed(2)} V with the engine off is under about 50% charge (if the engine was running, it means the battery is not being charged). Low voltage makes modules log communication and voltage faults: charge or test the battery, then clear and re-scan.`)}
+ if(R.obd){const o=R.obd;if(o.mil)add('bad','Check-engine light is on',`${o.count} stored emissions code(s).`);
+  if(!o.codes.length)add('ok','No engine (OBD) codes','No stored, pending or permanent emissions codes.');
+  for(const x of o.codes)add(x.type==='Pending'?'warn':'bad',`Engine ${x.code} (${x.type.toLowerCase()})`,ddesc(x.code)+'. '+OBDTYPE[x.type])}
+ if(mods.length){let faults=0,untested=0;const silent=[],all=[];
+  for(const [n,m] of mods){if(!m.present){silent.push(n);continue}const f=m.dtcs.filter(isFault);faults+=f.length;untested+=m.dtcs.length-f.length;all.push(...f);
+   for(const r of f){const [k,l]=sev(r);add(k,`${n}: ${fullCode(r)} (${l.toLowerCase()})`,explain(r))}}
+  if(!faults)add('ok','No module faults',`${mods.length-silent.length} module(s) answered without faults.`);
+  if(untested)add('info',`${untested} self-tests not run yet`,'Modules list every check they can run. These have not completed since the last clear or during this drive, so they are not faults. This is normal after a battery disconnect, a flat battery or a code clear.');
+  const knock=all.filter(r=>r.code[0]==='U'||[0x16,0x1C,0x87,0x88].includes(r.ftb)).length;
+  if(knock>=2&&v<12.4)add('warn','Possibly caused by the low battery',`${knock} communication or voltage faults together with a low battery. Charge the battery, clear the codes, drive, and re-scan before replacing parts.`);
+  if(silent.length)add('info','Modules that did not answer',silent.join(', ')+'. Not fitted on this car, or the module uses other CAN IDs (IDs marked ? are unconfirmed).')}
+ if(R.live.length>5){const g=p=>R.live.map(s=>s.p[p]).filter(x=>x!=null),avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  const ct=g(5);if(ct.length){const m=Math.max(...ct);m>110?add('bad','Engine overheating',`Coolant reached ${m} °C.`):m>=80?add('ok','Engine reaches working temperature',`Coolant reached ${m} °C.`):add('info','Engine not warm yet',`Coolant peaked at ${m} °C. If it stays under 75 °C after 15 minutes of driving, suspect the thermostat.`)}
+  for(const [p,n] of [[6,'Short-term'],[7,'Long-term']]){const a=g(p);if(a.length){const m=avg(a);Math.abs(m)>20?add('bad',`${n} fuel trim ${m.toFixed(1)}%`,m>0?'The engine is running lean: look for air leaks, low fuel pressure or a dirty air-flow sensor.':'The engine is running rich: check injectors, the air-flow sensor or a leaking purge valve.'):Math.abs(m)>10?add('warn',`${n} fuel trim ${m.toFixed(1)}%`,'A mild fuelling correction; keep an eye on it.'):add('ok',`${n} fuel trim ${m.toFixed(1)}%`,'Within the normal range.')}}
+  const mv=g(0x42).filter((_,i)=>(R.live[i].p[0x0C]||0)>400);if(mv.length){const m=avg(mv);m<13?add('bad','Low voltage while running',`${m.toFixed(2)} V average with the engine running.`):add('ok','Voltage while running',`${m.toFixed(2)} V average.`)}
+  add('info','Live log',`${R.live.length} samples recorded; export them from this tab.`)}
+ if(!A.some(a=>a.level==='bad'||a.level==='warn'))add('ok','Overall','Nothing needing attention was found.');
+ return A.sort((a,b)=>RANK[a.level]-RANK[b.level])}
+function renderAnalysis(){const A=analyse(),c=R.car,bad=A.filter(a=>a.level==='bad').length,warn=A.filter(a=>a.level==='warn').length,L={bad:'Fix',warn:'Watch',ok:'OK',info:'Info'};
+ $('anOut').innerHTML=`<h2>${bad?bad+' thing'+(bad>1?'s':'')+' need attention':warn?warn+' thing'+(warn>1?'s':'')+' to watch':'All clear'}</h2>${c.vin?`<p class="note">${esc([c.make,c.model,c.year&&'model year '+c.year].filter(Boolean).join(', '))} · VIN ${esc(c.vin)} · ${esc(new Date().toLocaleString())}</p>`:''}<ul class="an">${A.map(a=>`<li><span class="b ${a.level}">${L[a.level]}</span><b>${esc(a.title)}</b><p>${esc(a.text)}</p></li>`).join('')}</ul>`}
+
+/* ---------- export ---------- */
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`};
+const fname=ext=>`obd-${R.car.vin||'car'}-${stamp()}.${ext}`;
+const csvq=v=>{v=v==null?'':String(v);return/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const toCsv=rows=>'\ufeff'+rows.map(r=>r.map(csvq).join(',')).join('\r\n');
+function codeRows(){const rows=[['source','module','code','failure type','status hex','status','explanation']];
+ if(R.obd)for(const c of R.obd.codes)rows.push(['OBD-II','Engine',c.code,'','',c.type,ddesc(c.code)+'. '+OBDTYPE[c.type]]);
+ for(const [n,m] of Object.entries(R.modules)){if(!m.present)rows.push(['Module',n,'','','','no reply','']);else if(!m.dtcs.length)rows.push(['Module',n,'','','','OK','No codes']);
+  else for(const r of m.dtcs)rows.push(['Module',n,fullCode(r),r.ftb!=null?ftbText(r.ftb):'',hx(r.st),sev(r)[1],explain(r)])}
+ return rows}
+function repNote(t){$('repNote').textContent=t}
+function exportCsv(){const c=R.car;dl(fname('csv'),toCsv([['vehicle',c.vin||'',[c.make,c.model,c.year].filter(Boolean).join(' ')],['adapter',c.adapter||''],['battery',c.voltage||''],['protocol',c.protocol||''],['exported',new Date().toLocaleString()],[],...codeRows(),[],['analysis'],...analyse().map(a=>[a.level,a.title,a.text])]),'text/csv');repNote('CSV saved to Downloads.')}
+function exportJson(){dl(fname('json'),JSON.stringify({exported:new Date().toISOString(),...R,analysis:analyse()},null,1),'application/json');repNote('JSON saved to Downloads.')}
+function exportLive(){if(!R.live.length){repNote('No live data yet: start Live data first, then export.');return}
+ const pids=[...new Set(R.live.flatMap(s=>Object.keys(s.p)))].map(Number);
+ dl(`obd-live-${stamp()}.csv`,toCsv([['time',...pids.map(p=>PIDS[p][0]+' ('+PIDS[p][1]+')')],...R.live.map(s=>[s.t,...pids.map(p=>s.p[p]==null?'':+s.p[p].toFixed(3))])]),'text/csv');repNote(`Live log saved (${R.live.length} samples).`)}
+function textReport(){const c=R.car,real=codeRows().slice(1).filter(r=>r[2]&&r[5]!=='Not tested');
+ return`ThinkDiag OBD report, ${new Date().toLocaleString()}\n`+(c.vin?`${[c.make,c.model,c.year].filter(Boolean).join(' ')} VIN ${c.vin}\n`:'')+`Battery ${c.voltage||'-'} · Adapter ${c.adapter||'-'}\n\nANALYSIS\n`+analyse().map(a=>`[${a.level.toUpperCase()}] ${a.title}: ${a.text}`).join('\n')+'\n\nFAULT CODES\n'+(real.map(r=>`${r[1]}: ${r[2]} (${r[5]}) ${r[6]}`).join('\n')||'none')}
 async function probe(){log('--- probe ---');log(link.describe());for(const c of ['ATZ','ATI','AT@1','ATRV','0100']){link.buf='';log('>',c);await link.write(c+'\r');await sleep(2500);const r=link.buf;link.buf='';log('<',r?hex(asc(r))+'  '+JSON.stringify(r):'(nothing)')}log('--- end ---')}
 function ask(t,m){return new Promise(res=>{$('dlgT').textContent=t;$('dlgM').textContent=m;$('dlg').classList.add('open');$('dlgYes').focus();const done=v=>{$('dlg').classList.remove('open');$('dlgYes').onclick=$('dlgNo').onclick=null;res(v)};$('dlgYes').onclick=()=>done(true);$('dlgNo').onclick=()=>done(false)})}
 
 $('bConnect').onclick=()=>connect(false);$('bDemo').onclick=()=>connect(true);$('bDisc').onclick=disconnect;
 $('bLive').onclick=()=>{live=!live;$('bLive').textContent=live?'Stop live':'Start live';if(live)liveLoop()};
+$('bAn').onclick=async()=>{if(elm&&!busy){try{R.car.voltage=await elm.at('ATRV');$('sV').textContent=R.car.voltage}catch(e){}}renderAnalysis()};
+$('bCsv').onclick=exportCsv;$('bJson').onclick=exportJson;$('bLiveCsv').onclick=exportLive;
+$('bTxt').onclick=async()=>{try{await navigator.clipboard.writeText(textReport());repNote('Report copied: paste it into a message or note.')}catch(e){repNote('Copy failed; use Export CSV instead.')}};
+if(navigator.share){$('bShare').hidden=false;$('bShare').onclick=()=>navigator.share({title:'OBD report',text:textReport()}).catch(()=>{})}
 $('bCodes').onclick=readCodes;$('bPsa').onclick=readModule;$('bModClear').onclick=clearModule;$('bScan').onclick=scanAll;
 $('psaMod').onchange=()=>{$('cTx').hidden=$('cRx').hidden=$('psaMod').value!=='c'};
 $('brand').onchange=()=>{fillMods();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
 $('bClear').onclick=async()=>{if(!await ask('Clear trouble codes?','This erases stored codes and resets readiness monitors. Engine off, ignition on. Fix the cause first or the light returns.'))return;try{const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);$('mil').textContent=ok?'Codes cleared.':'The car did not confirm the clear.';if(ok)readCodes()}catch(e){$('mil').textContent=e.message}};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy failed'}setTimeout(()=>$('bCopy').textContent='Copy log',1500)};
-document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','log'])$('t-'+s).hidden=s!==b.dataset.t});
+document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','rep','log'])$('t-'+s).hidden=s!==b.dataset.t});
 try{const p=localStorage.getItem('td-proto');if(p)$('proto').value=p;const b=localStorage.getItem('td-brand');if(b&&BRANDS[b])$('brand').value=b}catch(e){}
 fillMods();
 $('proto').onchange=()=>{try{localStorage.setItem('td-proto',$('proto').value)}catch(e){}};
