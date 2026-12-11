@@ -105,7 +105,6 @@ fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
     <button role="tab" data-t="psa">Modules</button>
     <button role="tab" data-t="svc">Service</button>
     <button role="tab" data-t="tst">Tests</button>
-    <button role="tab" data-t="uds">Expert</button>
     <button role="tab" data-t="rep">Report</button>
     <button role="tab" data-t="log">Adapter log</button>
   </div>
@@ -154,49 +153,10 @@ fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
     <div id="tstOut"></div>
   </section>
 
-  <section id="t-uds" hidden>
-    <div class="bar">
-      <select id="uMod" aria-label="Module"></select>
-      <input id="uTx" placeholder="tx e.g. 6A8" size="6" hidden aria-label="Request id or address">
-      <input id="uRx" placeholder="rx e.g. 688" size="6" hidden aria-label="Response id">
-      <button id="uOpen" disabled>Open session</button>
-      <button id="uClose" disabled>Close</button>
-      <label class="chip"><input type="checkbox" id="uKeep" checked> Keep session alive</label>
-    </div>
-    <p class="note" id="uState">Expert UDS console. Open a module, then read identifiers and codes, request security access, or run routines, one raw service at a time. It speaks the same UDS services as python-udsoncan and CaringCaribou. Writing services ask first; use them only on a vehicle you own, with a sequence you have confirmed.</p>
-    <div class="bar">
-      <input id="uDid" placeholder="identifier e.g. F190" size="8" aria-label="Data identifier">
-      <button id="uReadDid">Read identifier</button>
-      <button id="uScanId">Scan identification</button>
-      <button id="uDtc">Read DTCs</button>
-    </div>
-    <div class="bar">
-      <label>Security level <input id="uLvl" value="01" size="3" aria-label="Security level"></label>
-      <button id="uSeed">Request seed</button>
-      <select id="uAlgo" aria-label="Key algorithm"></select>
-      <input id="uConst" placeholder="parameter hex" size="10" aria-label="Algorithm parameter">
-      <input id="uKey" placeholder="key hex" size="12" aria-label="Key">
-      <button id="uSend27">Send key</button>
-    </div>
-    <details><summary>About security access (seed-key)</summary><p class="note">The module answers a seed; the tool returns a key computed by a secret, manufacturer-specific function. The built-in algorithms here are the generic public ones. For a real car, request the seed, compute the key on a PC with a tool such as UnlockECU (or an algorithm you captured by watching the official app), paste it into the key box with the algorithm set to <b>manual</b>, and Send key. ThinkDiag/Launch keep their own algorithms compiled inside native libraries, so they are not reproduced here.</p></details>
-    <div class="bar">
-      <input id="uRid" placeholder="routine e.g. 0203" size="8" aria-label="Routine id">
-      <select id="uRtype"><option value="01">start</option><option value="02">stop</option><option value="03">results</option></select>
-      <input id="uRarg" placeholder="args hex (optional)" size="10" aria-label="Routine arguments">
-      <button id="uRoutine">Routine control</button>
-    </div>
-    <div class="bar">
-      <input id="uRaw" placeholder="raw request hex e.g. 22F190" size="18" aria-label="Raw request">
-      <button id="uSendRaw">Send raw</button>
-      <button id="uClear2">Clear output</button>
-    </div>
-    <div id="uOut"></div>
-  </section>
-
   <section id="t-rep" hidden>
     <div class="bar"><button class="pri" id="bFull" disabled>Full check</button><button id="bAn">Analyse</button><button id="bClearAll" disabled>Clear faults and re-check…</button></div>
     <div class="bar"><button id="bShare" hidden>Share report</button><button id="bTxt">Copy report</button></div>
-    <div class="bar"><button id="bCsv">Export CSV</button><button id="bJson">Export JSON</button><button id="bLiveCsv">Export live log</button></div>
+    <div class="bar"><button id="bCsv">Export CSV</button><button id="bPdf">Export PDF</button><button id="bJson">Export JSON</button><button id="bLiveCsv">Export live log</button></div>
     <p class="note" id="repNote">Full check walks you through it: engine off to read every module, then engine running to check charging and live data. Exports include everything read since you connected.</p>
     <details><summary>Tips: battery charger, steering-angle reset, dealer tool</summary>
       <h2>Battery charger while scanning</h2>
@@ -227,7 +187,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const logEl=$('log');
-const APPVER='2026-12-11c';
+const APPVER='2026-12-11d';
 const t0log=performance.now();
 const ts=()=>('      +'+((performance.now()-t0log)/1000).toFixed(2)).slice(-8)+' ';
 const log=(...a)=>{const line=a.join(' ');logEl.textContent+=(line.startsWith('---')||line.startsWith('===')?'':ts())+line+'\n';if(logEl.textContent.length>400000)logEl.textContent=logEl.textContent.slice(-300000);logEl.scrollTop=1e9};
@@ -310,18 +270,11 @@ class SimLink extends Link{
   if(c.startsWith('ATCEA')){this.ea=c.length>5?c.slice(5):null;return['OK']}if(c.startsWith('AT'))return['OK'];
   const ext=this.ea!=null,F=ext?extFrames:frames,mod=ext?(this.hdr===0x6F1&&this.mods[this.ea]):this.mods[h3(this.hdr)];
   if(c==='3E00'){if(!mod)return['NO DATA'];const rx=ext?0x600+parseInt(this.ea,16):this.rxOf(this.hdr);if(this.cra!=null&&this.cra!==rx)return['NO DATA'];return ext?['F1 02 7E 00']:[this.h?h3(rx)+' 02 7E 00':'7E 00']}
-  if(mod&&/^(10|11|14|18|19|1A|21|22|23|27|2E|2F|31|3E|85)/.test(c)){const sid=parseInt(c.slice(0,2),16),neg=n=>F([0x7F,sid,n]);
+  if(mod&&/^(10|14|18|19|1A|21|22)/.test(c)){const sid=parseInt(c.slice(0,2),16),neg=n=>F([0x7F,sid,n]);
    if(c==='1003')return F(hb('50 03 00 32 01 F4'));if(c==='10C0')return this.key==='psa'?F([0x50,0xC0]):neg(0x12);
    if(sid===0x22){const v=mod.id[c.slice(2)];return v?F([0x62,...hb2(c.slice(2)),...asc(v)]):neg(0x31)}
    if(sid===0x19)return F([0x59,2,0xFF,...(mod.dtc?hb(mod.dtc):[])]);
-   if(sid===0x14){mod.dtc='';return F([0x54])}
-   if(sid===0x10)return F([0x50,parseInt(c.slice(2,4),16),0,0x32,0x01,0xF4]);
-   if(sid===0x3E)return F([0x7E,parseInt(c.slice(2,4)||'0',16)&0x7F]);
-   if(sid===0x27){const sub=parseInt(c.slice(2,4),16);if(sub%2===1)return F([0x67,sub,0x12,0x34]);return c.slice(4)==='EDCB'?F([0x67,sub]):neg(0x35)}
-   if(sid===0x31)return F([0x71,parseInt(c.slice(2,4),16),...hb2(c.slice(4,8)),0x00]);
-   if(sid===0x2F)return F([0x6F,...hb2(c.slice(2,6)),0x00]);
-   if(sid===0x2E)return F([0x6E,...hb2(c.slice(2,6))]);
-   return neg(0x11)}
+   if(sid===0x14){mod.dtc='';return F([0x54])}return neg(0x11)}
   if(ext||this.hdr!==0x7DF&&this.hdr!==0x7E0)return['NO DATA'];
   if(c.startsWith('01')&&c.length===4){const p=parseInt(c.slice(2),16),d=this.pid(p);return d?frames([0x41,p,...d]):['NO DATA']}
   if(c==='0202')return this.cleared?['NO DATA']:frames([0x42,2,0,0x03,0x80]);
@@ -408,7 +361,7 @@ const WMI={KNA:'Kia',KNE:'Kia',U5Y:'Kia',U6Y:'Kia',KNB:'Kia',KND:'Kia',KMH:'Hyun
 /* name, request id, response id, unconfirmed? (see catalog.js) */
 const BRANDS=CAT.BRANDS;
 const brand=()=>BRANDS[$('brand').value];
-function fillMods(){$('psaMod').innerHTML=allMods().map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1]}/${m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true;$('cTx').placeholder=brand().ext?'address, e.g. 12':'tx id, e.g. 6A8';if($('uMod')){$('uMod').innerHTML=$('psaMod').innerHTML;$('uTx').hidden=$('uRx').hidden=$('uMod').value!=='c';$('uTx').placeholder=brand().ext?'address e.g. 12':'tx e.g. 6A8'}}
+function fillMods(){$('psaMod').innerHTML=allMods().map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1]}/${m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true;$('cTx').placeholder=brand().ext?'address, e.g. 12':'tx id, e.g. 6A8'}
 
 /* ---------- gauges ---------- */
 function gauge(el,label,max,step,unit){const R=100,cx=120,cy=118,a0=-225,a1=45,pt=(a,r)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
@@ -422,7 +375,7 @@ const setRpm=gauge($('gRpm'),'Engine',6000,1000,'rpm'),setSpd=gauge($('gSpd'),'S
 let link=null,elm=null,sup=new Set(),live=false,R={car:{},obd:null,modules:{},live:[],lastLive:{}};
 const fmtv=(v,u)=>v==null?'-':(Math.abs(v)>=100||Number.isInteger(v)?Math.round(v):v.toFixed(1))+' '+u;
 function setState(t,k){$('sState').textContent=t;$('dot').className='dot '+(k||'')}
-function enable(on){for(const b of ['bLive','bCodes','bClear','bPsa','bModClear','bScan','bFind','bFull','bClearAll','bProbe','bDisc','uOpen'])$(b).disabled=!on;$('bConnect').disabled=$('bDemo').disabled=on}
+function enable(on){for(const b of ['bLive','bCodes','bClear','bPsa','bModClear','bScan','bFind','bFull','bClearAll','bProbe','bDisc'])$(b).disabled=!on;$('bConnect').disabled=$('bDemo').disabled=on}
 async function connect(demo){
  log('--- connect ('+(demo?'demo':'Bluetooth')+'), brand '+$('brand').value+', protocol '+($('proto').value||'auto')+' ---');
  link=demo?new SimLink():new BleLink();setState('Connecting…');
@@ -725,6 +678,16 @@ function codeRows(){const rows=[['source','module','code','failure type','status
 function repNote(t){$('repNote').textContent=t}
 function exportCsv(){const c=R.car;dl(fname('csv'),toCsv([['vehicle',c.vin||'',[c.make,c.model,c.year].filter(Boolean).join(' ')],['adapter',c.adapter||''],['battery',c.voltage||''],['protocol',c.protocol||''],['exported',new Date().toLocaleString()],[],...codeRows(),[],['analysis'],...analyse().map(a=>[a.level,a.title,a.text])]),'text/csv');repNote('CSV saved to Downloads.')}
 function exportJson(){dl(fname('json'),JSON.stringify({exported:new Date().toISOString(),...R,analysis:analyse()},null,1),'application/json');repNote('JSON saved to Downloads.')}
+function reportHtml(){const c=R.car,A=analyse(),rows=codeRows().slice(1),L={bad:'Fix',warn:'Watch',ok:'OK',info:'Info'};
+ const tbl=rows.length?`<table><thead><tr><th>Source</th><th>Module</th><th>Code</th><th>Status</th><th>Explanation</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2]||'')}</td><td>${esc(r[5])}</td><td>${esc(r[6]||'')}</td></tr>`).join('')}</tbody></table>`:'<p>No fault codes read.</p>';
+ const veh=[c.make,c.model,c.year].filter(Boolean).join(' ');
+ return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(fname('pdf'))}</title><style>body{font:13px/1.5 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:19px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}.meta{color:#555;font-size:12px;margin-bottom:8px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #ccc;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f2f2f2}ul{padding-left:0;list-style:none;margin:0}li{margin:0 0 9px}.tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:4px;margin-right:6px;color:#fff}.bad{background:#c0392b}.warn{background:#c77f0a}.ok{background:#1e8449}.info{background:#555}li b{display:block}li p{margin:2px 0 0;color:#333}@media print{body{margin:12mm}}</style></head><body><h1>ThinkDiag OBD report</h1><div class="meta">${esc(new Date().toLocaleString())}${c.vin?' · VIN '+esc(c.vin):''}${veh?' · '+esc(veh):''}<br>Battery ${esc(c.voltage||'-')} · Protocol ${esc(c.protocol||'-')} · Adapter ${esc(c.adapter||'-')}</div><h2>Summary</h2><ul>${A.map(a=>`<li><span class="tag ${a.level}">${L[a.level]}</span><b>${esc(a.title)}</b><p>${esc(a.text)}</p></li>`).join('')}</ul><h2>Fault codes</h2>${tbl}<p class="meta">Generated by the ThinkDiag OBD web app. Manufacturer-specific codes may need dealer software to interpret fully.</p></body></html>`}
+function exportPdf(){const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.append(f);
+ const d=f.contentWindow.document;d.open();d.write(reportHtml());d.close();
+ const go=()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){repNote('Could not open the print dialog; use Export CSV instead.')}};
+ f.contentWindow.onafterprint=()=>f.remove();setTimeout(()=>{if(document.body.contains(f))f.remove()},60000);
+ if(d.readyState==='complete')setTimeout(go,200);else f.onload=()=>setTimeout(go,200);
+ repNote('Opening the print dialog — choose “Save as PDF” as the printer.')}
 function exportLive(){if(!R.live.length){repNote('No live data yet: start Live data first, then export.');return}
  const pids=[...new Set(R.live.flatMap(s=>Object.keys(s.p)))].map(Number);
  dl(`obd-live-${stamp()}.csv`,toCsv([['time',...pids.map(p=>PIDS[p][0]+' ('+PIDS[p][1]+')')],...R.live.map(s=>[s.t,...pids.map(p=>s.p[p]==null?'':+s.p[p].toFixed(3))])]),'text/csv');repNote(`Live log saved (${R.live.length} samples).`)}
@@ -825,74 +788,13 @@ const TESTS={
 $('bConnect').onclick=()=>connect(false);$('bDemo').onclick=()=>connect(true);$('bDisc').onclick=disconnect;
 $('bLive').onclick=()=>{live=!live;$('bLive').textContent=live?'Stop live':'Start live';if(live){if(paused)$('bPause').click();liveLoop()}};
 $('bAn').onclick=async()=>{if(elm&&!busy){try{R.car.voltage=await elm.at('ATRV');$('sV').textContent=R.car.voltage}catch(e){}}renderAnalysis()};
-$('bCsv').onclick=exportCsv;$('bJson').onclick=exportJson;$('bLiveCsv').onclick=exportLive;
+$('bCsv').onclick=exportCsv;$('bPdf').onclick=exportPdf;$('bJson').onclick=exportJson;$('bLiveCsv').onclick=exportLive;
 $('bTxt').onclick=async()=>{try{await navigator.clipboard.writeText(textReport());repNote('Report copied: paste it into a message or note.')}catch(e){repNote('Copy failed; use Export CSV instead.')}};
 if(navigator.share){$('bShare').hidden=false;$('bShare').onclick=()=>navigator.share({title:'OBD report',text:textReport()}).catch(()=>{})}
 $('bFind').onclick=findModules;$('bFull').onclick=fullCheck;$('bClearAll').onclick=clearAll;$('bCal').onclick=()=>calibrate().catch(e=>repNote(e.message));
 $('bCalReset').onclick=()=>{try{localStorage.removeItem('td-voff')}catch(e){}if(elm)vread();repNote('Voltage correction removed.')};
 $('bCodes').onclick=readCodes;$('bPsa').onclick=readModule;$('bModClear').onclick=clearModule;$('bScan').onclick=scanAll;
 $('psaMod').onchange=()=>{$('cTx').hidden=$('cRx').hidden=$('psaMod').value!=='c'};
-/* ---------- Expert UDS console (ideas from python-udsoncan / CaringCaribou) ---------- */
-let U={tx:null,rx:null,kind:null,name:null,keep:null,seed:null,sub:null};
-const UNEG={0x10:'general reject',0x11:'service not supported',0x12:'sub-function not supported',0x13:'wrong length or format',0x22:'conditions not correct',0x24:'request sequence error',0x31:'request out of range',0x33:'security access denied',0x35:'invalid key',0x36:'exceeded number of attempts',0x37:'required time delay not expired (locked out, wait)',0x78:'response pending',0x7E:'sub-function not supported in active session',0x7F:'service not supported in active session'};
-const udsNeg=n=>'negative response 7F '+hx(n)+(UNEG[n]?' ('+UNEG[n]+')':'');
-const UALG={manual:'manual: paste the key (compute it on a PC)',same:'key = seed',comp:'key = bitwise NOT of seed',xor:'key = seed XOR parameter',add:'key = seed + parameter'};
-function uFillMod(){if($('psaMod').innerHTML)$('uMod').innerHTML=$('psaMod').innerHTML;$('uTx').hidden=$('uRx').hidden=$('uMod').value!=='c'}
-$('uAlgo').innerHTML=Object.entries(UALG).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
-$('uMod').onchange=()=>{$('uTx').hidden=$('uRx').hidden=$('uMod').value!=='c';$('uTx').placeholder=brand().ext?'address e.g. 12':'tx e.g. 6A8'};
-function uCur(){const v=$('uMod').value;if(v==='c'){const tx=$('uTx').value.trim().toUpperCase(),rx=$('uRx').value.trim().toUpperCase();if(brand().ext){if(!/^[0-9A-F]{2}$/.test(tx))throw new Error('BMW/MINI: enter the 2-digit module address, e.g. 12.');return['Custom module',tx,'6'+tx]}if(!/^[0-9A-F]{3}$/.test(tx)||!/^[0-9A-F]{3}$/.test(rx))throw new Error('Enter 3-digit hex CAN ids.');return['Custom module',tx,rx]}return allMods()[+v]}
-function uInfo(t){$('uState').textContent=t}
-function uLog(html){const d=document.createElement('div');d.style.cssText='padding:10px 0;border-bottom:1px solid var(--line)';d.innerHTML=html;$('uOut').insertBefore(d,$('uOut').firstChild)}
-async function uOpen(){if(!elm){uInfo('Connect first (or use Demo car).');return}if(busy){uInfo('Busy with another task.');return}
- if(U.keep){clearInterval(U.keep);U.keep=null}
- let m;try{m=uCur()}catch(e){uInfo(e.message);return}
- busy=true;$('uOpen').disabled=true;
- try{if(live)$('bLive').click();uInfo('Opening '+m[0]+'…');const kind=await modOpen(m[1],m[2]);
-  if(!kind){uInfo(m[0]+': no reply at '+m[1]+'/'+m[2]+'. Not fitted, wrong brand, or on a bus this adapter cannot reach.');await modClose();U.tx=null;$('uClose').disabled=true;return}
-  U.tx=m[1];U.rx=m[2];U.kind=kind;U.name=m[0];U.seed=null;U.sub=null;$('uClose').disabled=false;
-  uInfo(m[0]+' open · '+kind+' · '+m[1]+'/'+m[2]+'. Session held open'+($('uKeep').checked?' with keep-alive.':'.'));
-  uLog('<b>Opened '+esc(m[0])+'</b> ('+m[1]+'/'+m[2]+' · '+esc(kind)+')');
-  if($('uKeep').checked)U.keep=setInterval(()=>{if(elm&&U.tx)elm.req('3E80',1500).catch(()=>{})},2000)}
- catch(e){uInfo(e.message);try{await modClose()}catch(_){}U.tx=null}finally{busy=false;$('uOpen').disabled=false}}
-async function uClose(){if(U.keep){clearInterval(U.keep);U.keep=null}$('uClose').disabled=true;const was=U.name;U.tx=null;try{await modClose()}catch(e){}uInfo((was||'Module')+' closed.')}
-async function uReq(cmd,label){if(!U.tx){uInfo('Open a module first.');return null}if(busy){uInfo('Busy.');return null}busy=true;
- try{return await elm.req(cmd.replace(/ /g,''),6000)}catch(e){uLog('<b>'+esc(label||cmd)+'</b> — '+esc(e.message));return null}finally{busy=false}}
-$('uOpen').onclick=uOpen;$('uClose').onclick=uClose;$('uClear2').onclick=()=>$('uOut').innerHTML='';
-$('uReadDid').onclick=async()=>{const did=($('uDid').value||'').replace(/\s/g,'').toUpperCase();if(!/^[0-9A-F]{4}$/.test(did)){uInfo('Enter a 4-hex identifier, e.g. F190.');return}
- const r=await uReq('22'+did,'ReadDataByIdentifier '+did);if(!r)return;const m=r.find(x=>x[0]===0x62);
- if(m){const data=m.slice(3),t=txt(data);uLog('<b>'+did+'</b>: <code>'+hex(data)+'</code>'+(t&&t!==hex(data)?' · "'+esc(t)+'"':''))}else{const n=r.find(x=>x[0]===0x7F);uLog('<b>'+did+'</b> — '+(n?udsNeg(n[2]):'no data'))}};
-$('uScanId').onclick=async()=>{if(!U.tx){uInfo('Open a module first.');return}
- const dids=[['F190','VIN'],['F18C','Serial number'],['F187','Part number'],['F188','ECU software number'],['F189','Software version'],['F191','Hardware number'],['F193','Hardware version'],['F195','Software'],['F197','System name'],['F18A','Supplier'],['F19E','ASAM identifier'],['F1A0','Data identifier']];
- uLog('<b>Scanning identification…</b>');const rows=[];
- for(const [d,n] of dids){const r=await uReq('22'+d,null);if(!r)continue;const m=r.find(x=>x[0]===0x62);if(m&&m.length>3){const t=txt(m.slice(3));if(t)rows.push([n,d,t])}}
- uLog(rows.length?'<b>Identification</b><table class="ct"><tbody>'+rows.map(([n,d,v])=>'<tr><td>'+esc(n)+'</td><td><code>'+d+'</code></td><td>'+esc(v)+'</td></tr>').join('')+'</tbody></table>':'No identification identifiers answered.')};
-$('uDtc').onclick=async()=>{if(!U.tx){uInfo('Open a module first.');return}if(busy){uInfo('Busy.');return}busy=true;
- try{const recs=await modDtcs(U.kind);uLog('<b>Trouble codes — '+esc(U.name||'')+'</b>'+(recs.length?codeTable(recs):' <span class="b ok">none</span>'))}catch(e){uLog(esc(e.message))}finally{busy=false}};
-$('uSeed').onclick=async()=>{const lvl=parseInt($('uLvl').value,16);if(isNaN(lvl)||lvl<1){uInfo('Enter a security level, e.g. 01.');return}
- const r=await uReq('27'+hx(lvl),'SecurityAccess requestSeed '+hx(lvl));if(!r)return;const m=r.find(x=>x[0]===0x67);
- if(!m){const n=r.find(x=>x[0]===0x7F);uLog('<b>No seed (level '+hx(lvl)+')</b> — '+(n?udsNeg(n[2]):'module did not answer'));return}
- U.seed=m.slice(2);U.sub=lvl;const z=U.seed.every(b=>!b);
- uLog('<b>Seed (level '+hx(lvl)+')</b>: <code>'+hex(U.seed)+'</code>'+(z?' — all zero: already unlocked, or this level needs no key.':' — pick an algorithm (or paste the key) and Send key.'))};
-function computeKey(seed,algo,paramHex){const pp=hb2((paramHex||'').replace(/\s/g,''));
- if(algo==='same')return seed.slice();
- if(algo==='comp')return seed.map(b=>b^0xFF);
- if(algo==='xor')return seed.map((b,i)=>b^(pp[i%(pp.length||1)]||0));
- if(algo==='add'){const o=seed.slice();let c=0;for(let i=o.length-1;i>=0;i--){const v=o[i]+(pp[i]||0)+c;o[i]=v&0xFF;c=v>>8}return o}
- return null}
-$('uSend27').onclick=async()=>{const lvl=parseInt($('uLvl').value,16);if(isNaN(lvl)||lvl<1){uInfo('Enter a security level, e.g. 01.');return}
- const algo=$('uAlgo').value;let key;
- if(algo==='manual'){key=hb2(($('uKey').value||'').replace(/\s/g,'').toUpperCase());if(!key.length){uInfo('Paste the key bytes, or choose an algorithm.');return}}
- else{if(!U.seed||U.sub!==lvl){uInfo('Request the seed for this level first.');return}key=computeKey(U.seed,algo,$('uConst').value);if(!key){uInfo('Unknown algorithm.');return}}
- if(!await ask('Send security key?','This unlocks protected functions on '+(U.name||'this module')+'. Do it only on a vehicle you own, with a key/algorithm you trust. A wrong key can start a lock-out timer on the module.','Send key'))return;
- const r=await uReq('27'+hx(lvl+1)+key.map(hx).join(''),'SecurityAccess sendKey');if(!r)return;const m=r.find(x=>x[0]===0x67);
- if(m)uLog('<b>Security access granted</b> (level '+hx(lvl)+'). Key accepted: <code>'+hex(key)+'</code>');else{const n=r.find(x=>x[0]===0x7F);uLog('<b>Key rejected</b> — '+(n?udsNeg(n[2]):'no positive response')+'. The algorithm or parameter is wrong for this module.')}};
-$('uRoutine').onclick=async()=>{const rid=($('uRid').value||'').replace(/\s/g,'').toUpperCase();if(!/^[0-9A-F]{4}$/.test(rid)){uInfo('Enter a 4-hex routine id, e.g. 0203.');return}
- const type=$('uRtype').value,arg=($('uRarg').value||'').replace(/\s/g,'').toUpperCase();
- if(type==='01'&&!await ask('Start routine '+rid+'?','Routines can move actuators, clear learned values or start calibrations. Run one only if you know what it does, on a vehicle you own.','Start routine'))return;
- const r=await uReq('31'+type+rid+arg,'RoutineControl '+type+' '+rid);if(!r)return;const m=r.find(x=>x[0]===0x71);
- if(m)uLog('<b>Routine '+rid+' ('+({'01':'start','02':'stop','03':'results'}[type])+')</b> — accepted'+(m.length>4?', result <code>'+hex(m.slice(4))+'</code>':''));else{const n=r.find(x=>x[0]===0x7F);uLog('<b>Routine '+rid+'</b> — '+(n?udsNeg(n[2]):'no response'))}};
-$('uSendRaw').onclick=async()=>{const h=($('uRaw').value||'').replace(/\s/g,'').toUpperCase();if(!/^[0-9A-F]{2,}$/.test(h)||h.length%2){uInfo('Enter request bytes as hex, e.g. 22F190.');return}
- const r=await uReq(h,'raw '+h);if(!r)return;uLog('<b>raw '+h+'</b> → '+(r.length?r.map(m=>'<code>'+hex(m)+'</code>').join(' '):'(no data)'))};
 $('brand').onchange=()=>{R.modules={};fillMods();fillModels();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
 $('bClear').onclick=async()=>{if(!await ask('Clear trouble codes?','This erases stored codes and resets readiness monitors. Engine off, ignition on. Fix the cause first or the light returns.'))return;try{const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);$('mil').textContent=ok?'Codes cleared.':'The car did not confirm the clear.';if(ok)readCodes()}catch(e){$('mil').textContent=e.message}};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy failed'}setTimeout(()=>$('bCopy').textContent='Copy log',1500)};
@@ -932,7 +834,7 @@ $('bDebug').onclick=async()=>{
  catch(e){try{dl('obd-debug-'+stamp()+'.txt',txt,'text/plain');$('bDebug').textContent='Saved to Downloads'}catch(_){$('bDebug').textContent='Copy failed'}}
  setTimeout(()=>$('bDebug').textContent='Copy debug bundle',2500);
 };
-document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','svc','tst','uds','rep','log'])$('t-'+s).hidden=s!==b.dataset.t;if(b.dataset.t==='live')drawGraph();if(b.dataset.t==='svc')renderCar();if(b.dataset.t==='uds')uFillMod()});
+document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','svc','tst','rep','log'])$('t-'+s).hidden=s!==b.dataset.t;if(b.dataset.t==='live')drawGraph();if(b.dataset.t==='svc')renderCar()});
 $('brand').innerHTML=Object.entries(BRANDS).map(([k,b])=>`<option value="${k}">${esc(b.name)}</option>`).join('');
 try{const p=localStorage.getItem('td-proto');if(p)$('proto').value=p;const b=localStorage.getItem('td-brand');if(b&&BRANDS[b])$('brand').value=b}catch(e){}
 fillMods();fillModels();renderPick();
