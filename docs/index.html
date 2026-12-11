@@ -171,8 +171,8 @@ fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
   </section>
 
   <section id="t-log" hidden>
-    <div class="bar"><button id="bProbe" disabled>Probe adapter</button><button id="bCopy">Copy log</button></div>
-    <p class="note">If the ThinkDiag does not answer ELM327 commands, Probe shows its Bluetooth services and raw replies. Copy the log and send it over.</p>
+    <div class="bar"><button class="pri" id="bDebug">Copy debug bundle</button><button id="bCopy">Copy log</button><button id="bProbe" disabled>Probe adapter</button><button id="bLogClear">Clear log</button></div>
+    <p class="note">Every command sent to the adapter and every reply is recorded here with timing. <b>Copy debug bundle</b> copies the whole log plus the full report and your device details, ready to paste back for debugging. If the adapter does not answer at all, <b>Probe</b> shows its Bluetooth services and raw replies.</p>
     <pre id="log"></pre>
   </section>
 </div>
@@ -187,7 +187,13 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const logEl=$('log');
-const log=(...a)=>{logEl.textContent+=a.join(' ')+'\n';if(logEl.textContent.length>60000)logEl.textContent=logEl.textContent.slice(-40000);logEl.scrollTop=1e9};
+const APPVER='2026-12-11c';
+const t0log=performance.now();
+const ts=()=>('      +'+((performance.now()-t0log)/1000).toFixed(2)).slice(-8)+' ';
+const log=(...a)=>{const line=a.join(' ');logEl.textContent+=(line.startsWith('---')||line.startsWith('===')?'':ts())+line+'\n';if(logEl.textContent.length>400000)logEl.textContent=logEl.textContent.slice(-300000);logEl.scrollTop=1e9};
+function logEnv(){log('=== ThinkDiag OBD reader, build '+APPVER+' ===');log('time',new Date().toISOString());log('page',location.href);try{log('device',navigator.userAgent);log('platform',(navigator.platform||'?'),(navigator.language||''));log('screen',screen.width+'x'+screen.height,'bluetooth:'+(navigator.bluetooth?'yes':'no'))}catch(e){}}
+addEventListener('error',e=>{try{log('!! JS error:',e.message,'at',(e.filename||'').split('/').pop()+':'+e.lineno)}catch(_){}});
+addEventListener('unhandledrejection',e=>{try{log('!! promise rejected:',(e.reason&&e.reason.message)||e.reason)}catch(_){}});
 
 /* ---------- links ---------- */
 const UART=[['0000fff0-0000-1000-8000-00805f9b34fb','0000fff2-0000-1000-8000-00805f9b34fb','0000fff1-0000-1000-8000-00805f9b34fb'],
@@ -368,6 +374,7 @@ const fmtv=(v,u)=>v==null?'-':(Math.abs(v)>=100||Number.isInteger(v)?Math.round(
 function setState(t,k){$('sState').textContent=t;$('dot').className='dot '+(k||'')}
 function enable(on){for(const b of ['bLive','bCodes','bClear','bPsa','bModClear','bScan','bFind','bFull','bClearAll','bProbe','bDisc'])$(b).disabled=!on;$('bConnect').disabled=$('bDemo').disabled=on}
 async function connect(demo){
+ log('--- connect ('+(demo?'demo':'Bluetooth')+'), brand '+$('brand').value+', protocol '+($('proto').value||'auto')+' ---');
  link=demo?new SimLink():new BleLink();setState('Connecting…');
  try{const name=await link.open();$('bProbe').disabled=false;$('bDisc').disabled=false;elm=new Elm(link);setState('Talking to '+name+'…');
   await elm.init($('proto').value);
@@ -772,12 +779,49 @@ $('psaMod').onchange=()=>{$('cTx').hidden=$('cRx').hidden=$('psaMod').value!=='c
 $('brand').onchange=()=>{R.modules={};fillMods();fillModels();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
 $('bClear').onclick=async()=>{if(!await ask('Clear trouble codes?','This erases stored codes and resets readiness monitors. Engine off, ignition on. Fix the cause first or the light returns.'))return;try{const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);$('mil').textContent=ok?'Codes cleared.':'The car did not confirm the clear.';if(ok)readCodes()}catch(e){$('mil').textContent=e.message}};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy failed'}setTimeout(()=>$('bCopy').textContent='Copy log',1500)};
+$('bLogClear').onclick=()=>{logEl.textContent='';logEnv()};
+function debugBundle(){
+ const c=R.car,mods=Object.entries(R.modules);
+ const L=[];
+ L.push('===== ThinkDiag OBD debug bundle =====');
+ L.push('build '+APPVER+'  ·  '+new Date().toISOString());
+ L.push('brand selected: '+$('brand').value+' ('+((BRANDS[$('brand').value]||{}).name||'?')+')');
+ L.push('car: '+([c.make,c.model,c.year,c.vin&&('VIN '+c.vin)].filter(Boolean).join(' · ')||'(not identified)')+(c.vinSource?' (VIN from '+c.vinSource+')':'')+(c.brandGuess?' · brand guessed from '+c.brandGuess.n+' at '+c.brandGuess.tx+'/'+c.brandGuess.rx:''));
+ L.push('adapter: '+(c.adapter||'-')+'  ·  protocol: '+(c.protocol||'-')+'  ·  battery: '+(c.voltage||'-')+(c.vRaw?' (raw '+c.vRaw+')':''));
+ try{L.push('device: '+navigator.userAgent)}catch(e){}
+ if(mods.length){
+  L.push('');L.push('--- modules ('+mods.length+') ---');
+  for(const [n,m] of mods){
+   let line=n+'  '+m.tx+'/'+m.rx+'  ';
+   if(!m.present)line+=(m.error?'ERROR '+m.error:'no reply');
+   else{
+    line+=(m.kind||'')+'  '+modSummary(m);
+    const idk=m.ident?Object.keys(m.ident):[];
+    if(idk.length)line+='  ['+idk.map(k=>k+'='+m.ident[k]).join(', ')+']';
+   }
+   L.push(line);
+  }
+ }
+ L.push('');L.push('--- report ---');
+ try{L.push(textReport())}catch(e){L.push('(report unavailable: '+e.message+')')}
+ L.push('');L.push('--- full state (JSON) ---');
+ try{L.push(JSON.stringify({car:R.car,obd:R.obd,modules:R.modules,liveSamples:R.live.length},null,1))}catch(e){L.push('(state unavailable)')}
+ L.push('');L.push('--- adapter log ---');L.push(logEl.textContent);
+ return L.join('\n');
+}
+$('bDebug').onclick=async()=>{
+ const txt=debugBundle();
+ try{await navigator.clipboard.writeText(txt);$('bDebug').textContent='Copied — paste it back'}
+ catch(e){try{dl('obd-debug-'+stamp()+'.txt',txt,'text/plain');$('bDebug').textContent='Saved to Downloads'}catch(_){$('bDebug').textContent='Copy failed'}}
+ setTimeout(()=>$('bDebug').textContent='Copy debug bundle',2500);
+};
 document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===b));for(const s of ['live','codes','psa','svc','tst','rep','log'])$('t-'+s).hidden=s!==b.dataset.t;if(b.dataset.t==='live')drawGraph();if(b.dataset.t==='svc')renderCar()});
 $('brand').innerHTML=Object.entries(BRANDS).map(([k,b])=>`<option value="${k}">${esc(b.name)}</option>`).join('');
 try{const p=localStorage.getItem('td-proto');if(p)$('proto').value=p;const b=localStorage.getItem('td-brand');if(b&&BRANDS[b])$('brand').value=b}catch(e){}
 fillMods();fillModels();renderPick();
 $('proto').onchange=()=>{try{localStorage.setItem('td-proto',$('proto').value)}catch(e){}};
 if(!navigator.bluetooth)log('Web Bluetooth not available in this browser/frame. Demo mode still works.');
+logEnv();
 renderGrid({});drawGraph();
 }
 </script>
