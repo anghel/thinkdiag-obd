@@ -400,5 +400,12 @@ function kcandidates(all) {
  return out;
 }
 
-return {BRANDS, MODELS, SERVICES, TESTS, candidates, kcandidates, krange};
+/* 5-baud init is slow (about 3 s an address): only the ranges where airbag, ABS and gearbox units sit */
+function kslow() {
+ const out = [];
+ for (const [lo, hi] of [[0x50, 0x5F], [0x28, 0x2F], [0x18, 0x1F], [0x20, 0x27], [0x15, 0x17]]) for (let a = lo; a <= hi; a++) out.push(a);
+ return out;
+}
+
+return {BRANDS, MODELS, SERVICES, TESTS, candidates, kcandidates, krange, kslow};
 })();

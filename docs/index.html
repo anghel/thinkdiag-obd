@@ -187,7 +187,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const logEl=$('log');
-const APPVER='2026-12-12b';
+const APPVER='2026-12-12c';
 const t0log=performance.now();
 const ts=()=>('      +'+((performance.now()-t0log)/1000).toFixed(2)).slice(-8)+' ';
 const log=(...a)=>{const line=a.join(' ');logEl.textContent+=(line.startsWith('---')||line.startsWith('===')?'':ts())+line+'\n';if(logEl.textContent.length>400000)logEl.textContent=logEl.textContent.slice(-300000);logEl.scrollTop=1e9};
@@ -239,7 +239,7 @@ const SIMCARS={
   '712':{id:{F197:'EPS ZFLS',F187:'5Q1909144R'},dtc:''}}},
  kia:{name:'Demo Kia Sorento 2.5 CRDi (BL, 2009; no VIN in the engine unit)',vin:'UUUUUUUUUUUUUUUUU',mods:{
   '7E0':{id:{F187:'39101-4A510',F195:'D4CB EDC16'},dtc:'22 64 00 24'},
-  K58:{k:'95910-3E010 SRS',dtc:'93 46 08'},K28:{k:'95690-3E100 ESP',dtc:''},KC0:{k:'95440-3E000 SMARTRA',dtc:'',vin:'KNEJC524695123456'},K20:{k:'95447-3E000 TOD',dtc:'57 02 08'}}},
+  K58:{k:'95910-3E010 SRS',dtc:'93 46 08'},K28:{k:'95690-3E100 ESP',dtc:''},KC0:{k:'95440-3E000 SMARTRA',dtc:'',vin:'KNEJC524695123456'},K20:{k:'95447-3E000 TOD',dtc:'57 02 08'},K18:{k:'95440-3A600 TCM',dtc:'07 15 08',only17:1}}},
  bmw:{name:'Demo BMW 320d (F30)',vin:'WBA8E1105GK123456',mods:{
   '12':{id:{F190:'WBA8E1105GK123456',F187:'8580374',F150:'DDE 7.31'},dtc:'24 63 00 08'},'18':{id:{F187:'8693701'},dtc:''},
   '29':{id:{F187:'6884421',F150:'DSC MK100'},dtc:'40 35 00 09'},'40':{id:{F187:'9389060',F150:'FEM_BODY'},dtc:''},
@@ -270,6 +270,7 @@ class SimLink extends Link{
   if(c.startsWith('ATCEA')){this.ea=c.length>5?c.slice(5):null;return['OK']}if(c.startsWith('AT'))return['OK'];
   if(this.hdr>0xFFF){/* K-line demo: header 81 <address> F1, one line per message */
    const km=this.mods['K'+hx((this.hdr>>8)&255)];if(!km)return['NO DATA'];
+   if(km.only17){if(c==='1081')return['7F1012'];if(/^18/.test(c))return['7F1811'];if(c==='17FF00'){const d=hb(km.dtc);return[hex([0x57,d.length/3,...d])]}}
    if(c==='1081')return['5081'];if(c==='3E01')return['7E01'];if(c==='1A90')return km.vin?[hex([0x5A,0x90,...asc(km.vin)])]:[hex([0x7F,0x1A,0x12])];if(c==='1A80'||c==='1A87')return[hex([0x5A,parseInt(c.slice(2),16),...asc(km.k)])];
    if(/^180[02]FF00$/.test(c)){const d=km.dtc?hb(km.dtc):[];return[hex([0x58,d.length/3,...d])]}
    if(c==='14FF00'){km.dtc='';return['54FF00']}return[hex([0x7F,parseInt(c.slice(0,2),16),0x11])]}
@@ -523,7 +524,7 @@ async function kOpen(a,slow){const first=!elm.kline;if(first)elm.kPrev=elm.proto
   let init='';try{init=(await elm.at(sl?'ATSI':'ATFI',sl?9000:5000)).toUpperCase()}catch(e){log('!',e.message)}
   if(/ERROR|UNABLE/.test(init)){log('K-line',a,sl?'5-baud':'fast','init failed');continue}
   for(const [r,pos] of [['1081',0x50],['3E01',0x7E],['1A80',0x5A]]){let ms=[];try{ms=await elm.req(r,3000)}catch(e){log('!',e.message);break}
-   if(ms.some(m=>m[0]===pos||m[0]===0x7F)){log('K-line module at',a,sl?'(5-baud init)':'(fast init)');return'KWP2000'}}}
+   if(ms.some(m=>m[0]===pos||m[0]===0x7F)){let kw='';try{kw=await elm.at('ATKW')}catch(e){}log('K-line module at',a,sl?'(5-baud init)':'(fast init)',kw?'key bytes '+kw:'');return'KWP2000'}}}
  return null}
 async function modOpen(tx,rx){if(tx[0]==='K')return kOpen(tx.slice(1),true);
  if(elm.kline)await kClose();if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
@@ -538,22 +539,27 @@ const rq=async(c,pos,ms=8000)=>(await elm.req(c,ms)).find(m=>m[0]===pos)||null;
 async function modIdent(kind){const id=[];
  if(kind!=='KWP2000')for(const [d,n] of [['F190','VIN'],['F197','System name'],['F187','Part number'],['F188','ECU software number'],['F189','Software version'],['F195','Software'],['F191','Hardware'],['F150','Name / version'],['F18C','Serial'],['F18A','Supplier']]){const m=await rq('22'+d,0x62);if(m&&m.length>3)id.push([n,txt(m.slice(3))])}
  if(!id.length&&brand().kwp){if(brand().ext){const m=await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))]);return id}const m=await rq('2180',0x61)||await rq('1A80',0x5A);if(m)id.push(['Identification',txt(m.slice(2))]);
-  const p=await rq('1A87',0x5A);if(p&&p.length>2)id.push(['Part number / version',txt(p.slice(2))])}
+  for(const [d,n] of [['87','Part number / version'],['86','Manufacturer data'],['88','ECU code'],['89','Hardware'],['8A','Supplier'],['8C','Serial'],['91','Hardware version'],['94','Software version'],['97','System name']]){const p=await rq('1A'+d,0x5A,3000);if(p&&p.length>2)id.push([n,txt(p.slice(2))])}}
  return id}
 async function modDtcs(kind){const recs=[],add=(code,ftb,st,kwp,raw)=>{const o=recs.find(r=>r.code===code&&r.ftb===ftb);if(o){o.st|=st}else recs.push(Object.assign({code,ftb,st},kwp?{kwp}:{},raw?{raw}:{}))};
  const u=kind!=='KWP2000'&&(await rq('1902FF',0x59)||await rq('19020C',0x59)||await rq('190208',0x59));
  if(u){const r=u.slice(3);for(let i=0;i+3<r.length;i+=4){const [a,b,f,st]=r.slice(i,i+4);if(a||b||f)add(dtc(a,b),f,st,false,[a,b,f])}return recs}
- if(brand().kwp){const psa=$('brand').value==='psa',k=await rq(psa?'1800FF00':'1802FF00',0x58)||(!psa&&await rq('1800FF00',0x58));if(k){const r=k.slice(2);for(let i=0;i+2<r.length;i+=3)add(dtc(r[i],r[i+1]),null,r[i+2],true)}}
+ if(brand().kwp){const psa=$('brand').value==='psa';
+  /* readDTCByStatus (18), readStatusOfDTC (17): code hi, lo, status; readDTC (13): code hi, lo */
+  const tries=psa?[['1800FF00',0x58,3]]:[['1802FF00',0x58,3],['1800FF00',0x58,3],['18020000',0x58,3],['1802FFFF',0x58,3],['17FF00',0x57,3],['170000',0x57,3],['13',0x53,2],['12',0x52,2]];
+  let got=false;for(const [r,pos,w] of tries){let k=null;try{k=await rq(r,pos,4000)}catch(e){log('!',e.message);break}
+   if(!k)continue;got=true;const d=k.slice(2);for(let i=0;i+w-1<d.length;i+=w)if(d[i]||d[i+1])add(dtc(d[i],d[i+1]),null,w===3?d[i+2]:0x08,true);break}
+  if(!got&&kind==='KWP2000')recs.unread=true}
  return recs}
 let busy=false,stopFind=false;
 const showTab=t=>document.querySelector(`[data-t=${t}]`).click();
 async function withMod(fn){if(busy)return;busy=true;const o=$('psaOut');try{if(live)$('bLive').click();await fn(o)}catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}finally{await modClose();busy=false}}
-const modSummary=m=>{if(!m.present)return m.error?'timed out':'no reply';const f=m.dtcs.filter(isFault).length,u=m.dtcs.length-f;return f?`${f} fault${f>1?'s':''}`:u?'OK · '+u+' not tested':'OK'};
+const modSummary=m=>{if(!m.present)return m.error?'timed out':'no reply';if(m.unread)return'answers · codes not readable';const f=m.dtcs.filter(isFault).length,u=m.dtcs.length-f;return f?`${f} fault${f>1?'s':''}`:u?'OK · '+u+' not tested':'OK'};
 const readModule=()=>withMod(async o=>{const [n,tx,rx]=curMod();o.innerHTML=`<p class="note">Opening ${esc(n)}…</p>`;
  const kind=await modOpen(tx,rx);if(!kind){R.modules[n]={tx,rx,present:false};o.innerHTML=`<p class="note">${esc(n)}: no reply at ${tx}/${rx}. Not fitted, wrong car brand selected, or other IDs on this model: try Find all modules.</p>`;return}
- const id=await modIdent(kind),recs=await modDtcs(kind);R.modules[n]={tx,rx,kind,present:true,ident:Object.fromEntries(id),dtcs:recs,time:new Date().toISOString()};
+ const id=await modIdent(kind),recs=await modDtcs(kind);R.modules[n]={tx,rx,kind,present:true,ident:Object.fromEntries(id),dtcs:recs,unread:!!recs.unread,time:new Date().toISOString()};
  const snap=await modSnaps(kind,recs);
- o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${codeTable(recs)}${snap}`});
+ o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${recs.unread?'<p class="note">The module answers but refused every read-codes request this app knows (KWP 18, 17, 13). Send the Adapter log so its protocol can be added.</p>':codeTable(recs)}${snap}`});
 async function modSnaps(kind,recs){if(kind==='KWP2000')return'';let out='';
  for(const r of recs.filter(isFault)){if(!r.raw)continue;
   try{const m=await rq('1904'+r.raw.map(hx).join('')+'FF',0x59);if(m&&m.length>5){const data=m.slice(5);if(data.length)out+=`<p class="mono"><b>${esc(fullCode(r))}</b> — ${esc(hex(data))}</p>`}}catch(e){}}
@@ -570,7 +576,7 @@ async function clearModule(){let m;try{m=curMod()}catch(e){$('psaOut').innerHTML
 async function scanList(mods,o,title){const rows=[];
  for(const [i,[n,tx,rx]] of mods.entries()){if(stopFind)break;o.innerHTML=`<p class="note">Reading ${i+1}/${mods.length}: ${esc(n)}…</p>`+rows.join('');
   try{const kind=await modOpen(tx,rx);
-  if(!kind)R.modules[n]={tx,rx,present:false};else{R.modules[n]={tx,rx,kind,present:true,ident:R.modules[n]?.ident||{},dtcs:await modDtcs(kind),time:new Date().toISOString()};
+  if(!kind)R.modules[n]={tx,rx,present:false};else{const d=await modDtcs(kind);R.modules[n]={tx,rx,kind,present:true,ident:R.modules[n]?.ident||{},dtcs:d,unread:!!d.unread,time:new Date().toISOString()};
    if(!R.car.vin||/entered/.test(R.car.vinSource||'')){const v=await vinHere(kind==='KWP2000'?[VINREQ[1]]:VINREQ.slice(0,2));if(v&&v!==R.car.vin)setVin(v,n)}}}
   catch(e){log('!',n,e.message);R.modules[n]={tx,rx,present:false,error:e.message}}
   const m=R.modules[n],bad=m.present&&m.dtcs.some(isFault);
@@ -596,11 +602,22 @@ async function aliveFrom(rx){for(const r of ['1003','3E00']){const l=await elm.c
   for(const s of l){const u=s.replace(/ /g,'').toUpperCase();if(!/^[0-9A-F]{5,}$/.test(u))continue;
    if(u.startsWith(rx)){if(['50','7E','7F'].includes(u.slice(5,7)))return true}else log('ignored reply from',u.slice(0,3),'while probing',rx)}}
  return false}
-async function kDiscover(progress){const found=[],list=CAT.kcandidates(false);
- try{for(const [i,a] of list.entries()){if(stopFind)break;if(i%4===0)progress('K-line '+hx(a),found.length,i,list.length);
-   try{if(await kOpen(hx(a),false))found.push({tx:'K'+hx(a),rx:'KWP'})}catch(e){log('! skip K',hx(a),e.message)}}}
+async function kDiscover(progress){const found=[],fast=CAT.kcandidates(true),slow=CAT.kslow(),n=fast.length+slow.length;
+ try{for(const [i,a] of fast.entries()){if(stopFind)break;if(i%4===0)progress('K-line '+hx(a)+' (fast init)',found.length,i,n);
+   try{if(await kOpen(hx(a),false))found.push({tx:'K'+hx(a),rx:'KWP'})}catch(e){log('! skip K',hx(a),e.message)}}
+  for(const [i,a] of slow.entries()){if(stopFind)break;if(found.some(f=>f.tx==='K'+hx(a)))continue;progress('K-line '+hx(a)+' (5-baud init)',found.length,fast.length+i,n);
+   try{if(await kOpen5(hx(a)))found.push({tx:'K'+hx(a),rx:'KWP'})}catch(e){log('! skip K5',hx(a),e.message)}}}
  finally{await kClose()}
  return found}
+/* 5-baud init only (ISO 9141 / KWP slow init), for the search */
+async function kOpen5(a){const first=!elm.kline;if(first)elm.kPrev=elm.protocol;elm.kline=a;
+ if(elm.protocol!=='4'){await elm.at('ATSP4');elm.protocol='4';for(const c of ['ATKW0','ATAT1','ATST64'])await elm.at(c)}
+ for(const c of ['ATIIA'+a,'ATSH81'+a+'F1','ATWM81'+a+'F13E'])await elm.at(c);
+ let init='';try{init=(await elm.at('ATSI',9000)).toUpperCase()}catch(e){log('!',e.message)}
+ if(/ERROR|UNABLE/.test(init))return null;
+ for(const [r,pos] of [['1081',0x50],['3E01',0x7E],['1A80',0x5A]]){let ms=[];try{ms=await elm.req(r,3000)}catch(e){break}
+  if(ms.some(m=>m[0]===pos||m[0]===0x7F)){let kw='';try{kw=await elm.at('ATKW')}catch(e){}log('K-line module at',a,'(5-baud init)',kw?'key bytes '+kw:'');return'KWP2000'}}
+ return null}
 async function discover(progress){const found=[],list=candidates(),ext=!!brand().ext;
  if(elm.kline)await kClose();if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
  for(const c of [ext?'ATH0':'ATH1','ATAT0','ATST19','ATFCSM0'])await elm.at(c);
@@ -624,7 +641,7 @@ async function findCore(status){let canN=0;const found=await discover((tx,n,i,t)
  if(!stopFind){saveFound(list);R.car.searched=true;fillMods()}
  return list}
 async function findModules(){if(busy){stopFind=true;$('bFind').textContent='Stopping…';return}
- if(!await ask('Find all modules','Turn the ignition fully ON — and to find the most modules, start the engine and let it idle. Many control units (parking aid, comfort, cameras, sometimes the airbag) stay asleep with the ignition off and will not answer. Warning lights may flash on the dash while the app talks to each unit — that is normal during a scan. Takes 2–3 minutes; keep the phone near the car.','Start search','Cancel'))return;
+ if(!await ask('Find all modules','Turn the ignition fully ON — and to find the most modules, start the engine and let it idle. Many control units (parking aid, comfort, cameras, sometimes the airbag) stay asleep with the ignition off and will not answer. On older Kia/Hyundai it also tries every K-line address (pin 7), which adds 6–8 minutes. Warning lights may flash on the dash while the app talks to each unit — that is normal during a scan. Takes 2–3 minutes; keep the phone near the car.','Start search','Cancel'))return;
  busy=true;stopFind=false;const o=$('psaOut'),b=$('bFind');b.textContent='Stop search';
  try{if(live)$('bLive').click();const st=t=>o.innerHTML=`<p class="note">${esc(t)}</p>`;
   const list=await findCore(st);
@@ -709,11 +726,15 @@ function analyse(){const A=[],add=(level,title,text)=>A.push({level,title,text})
   for(const [n,m] of mods){if(!m.present){silent.push(n);continue}const f=m.dtcs.filter(isFault);faults+=f.length;untested+=m.dtcs.length-f.length;all.push(...f);
    for(const r of f){const [k,l]=sev(r);add(k,`${n}: ${fullCode(r)} (${l.toLowerCase()})`,explain(r)+advice(n,m,r))}
    if(m.cleared&&!f.length)add('ok',`${n}: cleared`,'No faults came back after clearing. Drive normally and re-scan in a few days.')}
-  if(!faults)add('ok','No module faults',`${mods.length-silent.length} module(s) answered without faults.`);
+  const unread=mods.filter(([,m])=>m.present&&m.unread).length;
+  if(!faults)add('ok','No module faults',`${mods.length-silent.length-unread} module(s) answered without faults.`);
   if(untested)add('info',`${untested} self-tests not run yet`,'Modules list every check they can run. These have not completed since the last clear or during this drive, so they are not faults. This is normal after a battery disconnect, a flat battery or a code clear.');
   const knock=all.filter(r=>r.code[0]==='U'||[0x16,0x1C,0x87,0x88].includes(r.ftb)).length;
   if(knock>=2&&v<12.4)add('warn','Possibly caused by the low battery',`${knock} communication or voltage faults together with a low battery. Charge the battery, clear the codes, drive, and re-scan before replacing parts.`);
   if(silent.length)add('info','Modules that did not answer',silent.join(', ')+'. Not fitted on this car, or the module uses other CAN IDs: use “Find all modules” to search every address.'+($('brand').value==='kia'&&!kModel()&&mods.filter(([,m])=>m.present).length<=2?' Only the engine answered: on Kia/Hyundai built before about 2011 the airbag, ABS and body units are on the K-line (pin 7), not CAN. Use “Find all modules” (it searches the K-line too) or pick the model in the Service tab.':''));
+  const kok=mods.filter(([,m])=>m.present&&m.tx&&m.tx[0]==='K');
+  if(kok.length&&!mods.some(([n,m])=>m.present&&/airbag|SRS/i.test(n))&&!R.car.searched)add('warn','Airbag not found yet','The K-line works on this car ('+kok.map(([n,m])=>m.tx.slice(1)).join(', ')+' answered), but the airbag unit is not at the usual address. Use “Find all modules” in the Modules tab: it tries every K-line address (about 6–8 minutes, ignition on) and lists each unit it finds.');
+  for(const [n,m] of mods)if(m.present&&m.unread)add('info',n+': codes not readable','The unit answers (address '+m.tx+') but refused every read-codes request this app knows. Send the Adapter log so its protocol can be added.');
   const kq=mods.filter(([,m])=>!m.present&&m.tx&&m.tx[0]==='K');if(kq.length&&kq.length===mods.filter(([,m])=>m.tx&&m.tx[0]==='K').length)add('warn','No K-line module answered','None of the K-line units ('+kq.map(([n])=>n).join(', ')+') answered. Ignition on? If the Adapter log shows “BUS INIT: ERROR” for every address, the adapter in ELM327 mode is not driving the K-line (pin 7): use the ThinkDiag app’s own Kia software for those units, or a K-line (KKL/ELM327 with K-line) cable.')}
  if(R.live.length>5){const g=p=>R.live.map(s=>s.p[p]).filter(x=>x!=null),avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
   const ct=g(5);if(ct.length){const m=Math.max(...ct);m>110?add('bad','Engine overheating',`Coolant reached ${m} °C.`):m>=80?add('ok','Engine reaches working temperature',`Coolant reached ${m} °C.`):add('info','Engine not warm yet',`Coolant peaked at ${m} °C. If it stays under 75 °C after 15 minutes of driving, suspect the thermostat.`)}
