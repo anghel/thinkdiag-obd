@@ -21,6 +21,12 @@ Close the ThinkDiag app first – the dongle accepts one Bluetooth connection at
 .venv\Scripts\python -m thinkdiag_obd live | dtc | clear | psa --module engine | probe
 ```
 
+## Older Kia/Hyundai (Sorento BL and similar, about 2002–2010)
+
+Choose the model in the **Service** tab first. The Modules tab then tries the airbag, ABS/ESP, 4WD,
+immobiliser and body units over KWP2000 on the K-line (OBD pin 7), and **Find all modules** searches every
+K-line address as well as CAN. Do it with the ignition on (engine running wakes the most units).
+
 ## Caveat
 
 The ThinkDiag runs Launch firmware and may not answer ELM327 commands at all. If Connect fails,

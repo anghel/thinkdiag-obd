@@ -40,6 +40,25 @@ Each model in the catalogue is tagged **Full**, **Partial** or **Engine only** s
   delivery), cranking and charging test, acceleration timer (0–60, 0–100, 80–120 km/h), engine adaptation reset.
 - **Demo cars** for every brand, so everything can be tried without a car.
 
+## Older Kia/Hyundai on the K-line (added 2026-12-12)
+
+On Kia/Hyundai from about 2002–2010 (Sorento BL, Sportage KM, Carnival VQ, Tucson JM, Santa Fe CM) only the
+engine is on CAN; airbag, ABS/ESP, 4WD (TOD), immobiliser and body units speak KWP2000 on the K-line (pin 7).
+
+- Pick the model in the Service tab: the Modules tab then lists the K-line units (`kline` in `catalog.js`).
+- Each K-line unit is opened with fast init (header `81 <addr> F1`, `ATKW0`, keep-alive `ATWM`), then 5-baud init.
+  Reads identification (`1A80`, `1A87`), codes (`1802FF00` / `1800FF00`) and clears (`14FF00`).
+- “Find all modules” also searches K-line addresses 0x10–0xC7 (SAE J2178 ranges) and names each find by range.
+- The addresses in the list (airbag 58, ABS 28, TCM 18, 4WD 20, immobiliser C0…) are unconfirmed: the first
+  real “Find all modules” log from a Sorento BL should replace them.
+- Airbag codes B1101/B1102, B1346–B1349, B1352–B1355, B1489, B1620 have explanations.
+- Module search now checks the reply's CAN id (headers on), so a late or misrouted answer no longer shows up as
+  an extra module (the “Module 7E7” copy of the engine). Saved search results from before were dropped.
+- A VIN of one repeated character (e.g. `UUUUUUUUUUUUUUUUU`) is treated as no VIN.
+
+Open question: whether the ThinkDiag in ELM327 mode drives the K-line at all. If every K-line address logs
+`BUS INIT: ERROR`, it does not, and those units need the ThinkDiag app or a K-line cable.
+
 ## Phase 2: needs logs from real cars
 
 Each brand needs a session in **Adapter log**, copied and sent over:

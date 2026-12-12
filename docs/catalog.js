@@ -3,7 +3,9 @@
      mods: [name, request id, response id, unconfirmed?]
        11-bit CAN ids as 3 hex digits; BMW/MINI use extended addressing: tester 6F1,
        module address as 2 hex digits, reply id 6xx.
-   MODELS: per brand, [model, generation, years, platform, reach, engines, note]
+     kline (optional): K-line modules [name, 'K' + ISO 14230 address, 'KWP', unconfirmed?]
+       used instead of the CAN body modules for models tagged 'kline'.
+   MODELS: per brand, [model, generation, years, platform, reach, engines, note, 'kline'?]
      reach  F = UDS/KWP on CAN at the OBD socket: engine and most modules readable
             P = partial: engine (and some units) readable, others use a bus or protocol
                 this adapter mode cannot reach (VW TP2.0, Ford MS-CAN, BMW K-line)
@@ -42,6 +44,13 @@ const BRANDS = {
    ['Power steering (MDPS)', '7D4', '7DC', 1], ['Body control (BCM) / TPMS', '7A0', '7A8'], ['Integrated gateway (IGPM/IBU)', '770', '778'],
    ['Instrument cluster', '7C6', '7CE'], ['Climate control', '7B3', '7BB'], ['Smart key', '7A5', '7AD', 1],
    ['EV battery (BMS)', '7E4', '7EC'], ['EV vehicle control (VCU)', '7E2', '7EA'], ['EV motor control (MCU)', '7E3', '7EB'], ['EV on-board charger (OBC)', '7E5', '7ED'], ['Front radar (SCC)', '7D0', '7D8', 1], ['Forward camera (FCA/LKAS)', '7C4', '7CC', 1], ['Parking assist (PAS)', '7B7', '7BF', 1]],
+  /* Older cars (about 2002–2010: Sorento BL, Sportage KM, Santa Fe CM, Tucson JM, Carnival VQ…):
+     only the engine (and sometimes the gearbox) is on CAN; airbag, ABS/ESP, 4WD, immobiliser and
+     body units speak KWP2000 on the K-line (OBD pin 7). 'K' + ISO 14230 address; the addresses
+     follow the SAE J2178 ranges and are unconfirmed: "Find all modules" searches the whole range. */
+  kline: [['Airbag (SRS / ACU)', 'K58', 'KWP', 1], ['ABS / ESP', 'K28', 'KWP', 1], ['Gearbox (TCM), K-line', 'K18', 'KWP', 1],
+   ['4WD / transfer case (TOD)', 'K20', 'KWP', 1], ['Immobiliser (SMARTRA)', 'KC0', 'KWP', 1], ['Body control (ETACS / BCM)', 'K40', 'KWP', 1],
+   ['Instrument cluster', 'K60', 'KWP', 1], ['Climate control', 'K98', 'KWP', 1], ['Engine, K-line', 'K10', 'KWP', 1], ['Engine (diesel), K-line', 'K11', 'KWP', 1]],
   scan: 'plus8'},
  bmw: {name: 'BMW / MINI', short: 'BMW', kwp: '1081', ext: true,
   wmi: ['WBA', 'WBS', 'WBY', 'WBX', 'WMW', 'WMZ', '5UX', '5YM', '4US', 'X4X'],
@@ -185,11 +194,14 @@ const MODELS = {
   ['Kia cee\'d', 'ED', '2006–2012', 'Hyundai-Kia', 'P', KIAENG, 'Older units speak KWP2000; some on K-line.'],
   ['Kia cee\'d', 'JD', '2012–2018', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Ceed / XCeed / ProCeed', 'CD', '2018–', 'K2', 'F', KIAENG],
+  ['Kia Sportage', 'KM', '2004–2010', 'Hyundai-Kia', 'P', '2.0 MPi (G4GC), 2.7 V6 (G6BA), 2.0 CRDi (D4EA)', 'Engine on CAN or K-line; airbag, ABS and body units on the K-line (pin 7).', 'kline'],
+  ['Kia Carnival / Sedona', 'VQ', '2006–2014', 'Hyundai-Kia', 'P', '2.7 V6 (G6EA), 3.5/3.8 V6, 2.9 CRDi (J3), 2.2 CRDi (R)', 'Older units on the K-line (pin 7).', 'kline'],
   ['Kia Sportage', 'SL', '2010–2015', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sportage', 'QL', '2015–2021', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sportage', 'NQ5', '2021–', 'N3', 'F', KIAENG],
   ['Kia Niro', 'DE', '2016–2022', 'Hyundai-Kia', 'F', 'Hybrid, plug-in hybrid (1.6 GDi), Electric'],
   ['Kia Niro', 'SG2', '2022–', 'K3', 'F', 'Hybrid, plug-in hybrid (1.6 GDi), Electric'],
+  ['Kia Sorento', 'BL', '2002–2009', 'Hyundai-Kia', 'P', '2.5 CRDi (D4CB), 2.4 MPi (G4JS), 3.3 V6 (G6DB), 3.5 V6 (G6CU), 3.8 V6 (G6DA)', 'Engine on CAN (2007+ facelift) or K-line; airbag, ABS/ESP, 4WD, immobiliser and body units on the K-line (pin 7). The app tries them over KWP2000; “Find all modules” searches every K-line address.', 'kline'],
   ['Kia Sorento', 'XM', '2009–2014', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sorento', 'UM', '2014–2020', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sorento', 'MQ4', '2020–', 'N3', 'F', KIAENG],
@@ -203,6 +215,8 @@ const MODELS = {
   ['Hyundai i30', 'FD', '2007–2012', 'Hyundai-Kia', 'P', KIAENG, 'Older units speak KWP2000; some on K-line.'],
   ['Hyundai i30', 'GD', '2012–2017', 'Hyundai-Kia', 'F', KIAENG],
   ['Hyundai i30', 'PD', '2017–', 'K2', 'F', KIAENG],
+  ['Hyundai Tucson', 'JM', '2004–2010', 'Hyundai-Kia', 'P', '2.0 MPi (G4GC), 2.7 V6 (G6BA), 2.0 CRDi (D4EA)', 'Engine on CAN or K-line; airbag, ABS and body units on the K-line (pin 7).', 'kline'],
+  ['Hyundai Santa Fe', 'CM', '2006–2012', 'Hyundai-Kia', 'P', '2.2 CRDi (D4EB), 2.7 V6 (G6EA), 2.4 MPi (G4KE), 3.3 V6 (G6DB)', 'Engine on CAN; airbag, ABS/ESP, 4WD and body units mostly on the K-line (pin 7).', 'kline'],
   ['Hyundai ix35 / Tucson', 'LM', '2009–2015', 'Hyundai-Kia', 'F', KIAENG],
   ['Hyundai Tucson', 'TL', '2015–2020', 'Hyundai-Kia', 'F', KIAENG],
   ['Hyundai Tucson', 'NX4', '2020–', 'N3', 'F', KIAENG],
@@ -357,5 +371,20 @@ const TESTS = [
  ['adapt', 'Reset engine adaptations', 'OBD mode 04: clears engine codes, fuel trims and readiness.']
 ];
 
-return {BRANDS, MODELS, SERVICES, TESTS, candidates};
+/* K-line (ISO 14230) addresses to try in "Find all modules", likely ones first (SAE J2178 ranges),
+   then the rest of the address space. */
+const KRANGES = [[0x10, 0x17, 'engine'], [0x18, 0x1F, 'gearbox'], [0x20, 0x27, 'drivetrain / 4WD'], [0x28, 0x2F, 'brakes / ABS'],
+ [0x30, 0x37, 'steering'], [0x38, 0x3F, 'suspension'], [0x40, 0x57, 'body'], [0x58, 0x5F, 'restraints / airbag'],
+ [0x60, 0x6F, 'cluster / driver info'], [0x70, 0x7F, 'lighting'], [0x80, 0x97, 'audio / communication'], [0x98, 0x9F, 'climate'],
+ [0xA0, 0xBF, 'convenience'], [0xC0, 0xC7, 'security / immobiliser']];
+const krange = a => (KRANGES.find(([lo, hi]) => a >= lo && a <= hi) || [0, 0, 'other'])[2];
+function kcandidates(all) {
+ const first = [0x58, 0x59, 0x5A, 0x28, 0x29, 0x2A, 0x18, 0x19, 0x20, 0x21, 0x10, 0x11, 0xC0, 0xC1, 0x40, 0x41, 0x60, 0x61, 0x98, 0x30];
+ const out = [...first];
+ for (const [lo, hi] of KRANGES) for (let a = lo; a <= hi; a++) if (!out.includes(a)) out.push(a);
+ if (all) for (let a = 1; a < 0xF0; a++) if (!out.includes(a) && a !== 0x33) out.push(a);
+ return out;
+}
+
+return {BRANDS, MODELS, SERVICES, TESTS, candidates, kcandidates, krange};
 })();
