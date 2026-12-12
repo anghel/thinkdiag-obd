@@ -95,7 +95,7 @@ fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
     <label>Protocol <select id="proto"><option value="0">Auto</option><option value="6">CAN 11bit 500k (most 2008+ cars)</option><option value="5">KWP fast init (older)</option><option value="3">ISO 9141-2 (older)</option></select></label>
   </div>
 
-  <div class="status" id="status"><span><i class="dot" id="dot"></i><b id="sState">Not connected</b></span><span>Adapter <b id="sAd">-</b></span><span>Battery <b id="sV">-</b></span><span>Protocol <b id="sP">-</b></span><span>VIN <b id="sVin">-</b></span></div>
+  <div class="status" id="status"><span><i class="dot" id="dot"></i><b id="sState">Not connected</b></span><span>Adapter <b id="sAd">-</b></span><span>Battery <b id="sV">-</b></span><span>Protocol <b id="sP">-</b></span><span id="vinBox" style="cursor:pointer" title="Tap to enter the VIN">VIN <b id="sVin">-</b></span></div>
 
   <div class="gauges"><div class="g" id="gRpm"></div><div class="g" id="gSpd"></div></div>
 
@@ -187,7 +187,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const logEl=$('log');
-const APPVER='2026-12-12a';
+const APPVER='2026-12-12b';
 const t0log=performance.now();
 const ts=()=>('      +'+((performance.now()-t0log)/1000).toFixed(2)).slice(-8)+' ';
 const log=(...a)=>{const line=a.join(' ');logEl.textContent+=(line.startsWith('---')||line.startsWith('===')?'':ts())+line+'\n';if(logEl.textContent.length>400000)logEl.textContent=logEl.textContent.slice(-300000);logEl.scrollTop=1e9};
@@ -237,9 +237,9 @@ const SIMCARS={
   '715':{id:{F197:'Airbag VW8',F187:'5Q0959655BJ'},dtc:'80 01 00 08'},'70E':{id:{F197:'BCM MQB',F187:'5Q0937084CQ'},dtc:''},
   '714':{id:{F197:'KOMBI',F187:'5G0920740B'},dtc:'90 4C 29 09 00 63 1C 40'},'710':{id:{F197:'GW MQB',F187:'5Q0907530AA'},dtc:'C1 55 00 08'},
   '712':{id:{F197:'EPS ZFLS',F187:'5Q1909144R'},dtc:''}}},
- kia:{name:'Demo Kia Sorento 2.5 CRDi (BL, 2009; no VIN over OBD)',vin:'',mods:{
+ kia:{name:'Demo Kia Sorento 2.5 CRDi (BL, 2009; no VIN in the engine unit)',vin:'UUUUUUUUUUUUUUUUU',mods:{
   '7E0':{id:{F187:'39101-4A510',F195:'D4CB EDC16'},dtc:'22 64 00 24'},
-  K58:{k:'95910-3E010 SRS',dtc:'93 46 08'},K28:{k:'95690-3E100 ESP',dtc:''},KC0:{k:'95440-3E000 SMARTRA',dtc:''},K20:{k:'95447-3E000 TOD',dtc:'57 02 08'}}},
+  K58:{k:'95910-3E010 SRS',dtc:'93 46 08'},K28:{k:'95690-3E100 ESP',dtc:''},KC0:{k:'95440-3E000 SMARTRA',dtc:'',vin:'KNEJC524695123456'},K20:{k:'95447-3E000 TOD',dtc:'57 02 08'}}},
  bmw:{name:'Demo BMW 320d (F30)',vin:'WBA8E1105GK123456',mods:{
   '12':{id:{F190:'WBA8E1105GK123456',F187:'8580374',F150:'DDE 7.31'},dtc:'24 63 00 08'},'18':{id:{F187:'8693701'},dtc:''},
   '29':{id:{F187:'6884421',F150:'DSC MK100'},dtc:'40 35 00 09'},'40':{id:{F187:'9389060',F150:'FEM_BODY'},dtc:''},
@@ -270,7 +270,7 @@ class SimLink extends Link{
   if(c.startsWith('ATCEA')){this.ea=c.length>5?c.slice(5):null;return['OK']}if(c.startsWith('AT'))return['OK'];
   if(this.hdr>0xFFF){/* K-line demo: header 81 <address> F1, one line per message */
    const km=this.mods['K'+hx((this.hdr>>8)&255)];if(!km)return['NO DATA'];
-   if(c==='1081')return['5081'];if(c==='3E01')return['7E01'];if(c==='1A80'||c==='1A87')return[hex([0x5A,parseInt(c.slice(2),16),...asc(km.k)])];
+   if(c==='1081')return['5081'];if(c==='3E01')return['7E01'];if(c==='1A90')return km.vin?[hex([0x5A,0x90,...asc(km.vin)])]:[hex([0x7F,0x1A,0x12])];if(c==='1A80'||c==='1A87')return[hex([0x5A,parseInt(c.slice(2),16),...asc(km.k)])];
    if(/^180[02]FF00$/.test(c)){const d=km.dtc?hb(km.dtc):[];return[hex([0x58,d.length/3,...d])]}
    if(c==='14FF00'){km.dtc='';return['54FF00']}return[hex([0x7F,parseInt(c.slice(0,2),16),0x11])]}
   const ext=this.ea!=null,F=ext?extFrames:frames,mod=ext?(this.hdr===0x6F1&&this.mods[this.ea]):this.mods[h3(this.hdr)];
@@ -347,13 +347,29 @@ const find=(ms,pre)=>{for(const m of ms)if(pre.every((x,i)=>m[i]===x))return m.s
 async function readPid(p){const d=find(await elm.req('01'+p.toString(16).padStart(2,'0').toUpperCase()),[0x41,p]),P=PIDS[p];return d&&d.length>=P[2]?P[3](d):null}
 async function supported(){const s=new Set();for(let b=0;b<=0xC0;b+=32){const d=find(await elm.req('01'+b.toString(16).padStart(2,'0').toUpperCase()),[0x41,b]);if(!d||d.length<4)break;for(let i=0;i<32;i++)if(d[i>>3]&(128>>(i&7)))s.add(b+i+1);if(!s.has(b+32))break}return s}
 async function dtcs(mode){const sid=parseInt(mode,16)+0x40,out=[];for(const m of await elm.req(mode,10000)){if(m[0]!==sid)continue;let p=elm.can?m.slice(2,2+m[1]*2):m.slice(1);for(let i=0;i+1<p.length;i+=2){if(!p[i]&&!p[i+1])continue;const c=dtc(p[i],p[i+1]);if(!out.includes(c))out.push(c)}}return out}
-async function vin(){const ms=(await elm.req('0902',10000)).filter(m=>m[0]===0x49&&m[1]===2);if(!ms.length)return null;const raw=elm.can?ms[0].slice(3):ms.sort((a,b)=>a[2]-b[2]).flatMap(m=>m.slice(3));const v=String.fromCharCode(...raw.filter(b=>b>32&&b<127));if(!v||/^(.)\1+$/.test(v))return null;return v.length>=17?v.slice(-17):v}
-/* VIN from the engine module when mode 09 is blank (many Hyundai/Kia, older PSA/Renault) */
+/* a real VIN: 17 characters, no I/O/Q, not one repeated filler byte (Kia/Hyundai engine units with no VIN
+   written answer 0x55 'U' or 0xFF padding, which used to show up as UUUUUUUUUUUUUUUUU) */
+function validVin(b){const s=String.fromCharCode(...b.filter(x=>x>32&&x<127)).toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const v=s.length>=17?s.slice(-17):'';return /^[A-HJ-NPR-Z0-9]{17}$/.test(v)&&!/^(.)\1+$/.test(v)&&!/(.)\1{7}/.test(v)?v:null}
+async function vin(){const ms=(await elm.req('0902',10000)).filter(m=>m[0]===0x49&&m[1]===2);if(!ms.length)return null;const raw=elm.can?ms[0].slice(3):ms.sort((a,b)=>a[2]-b[2]).flatMap(m=>m.slice(3));
+ const v=validVin(raw);if(!v)log('OBD VIN answer is not a valid VIN (nothing written in the engine unit):',hex(raw));return v}
+/* VIN from the engine (then gearbox) module when mode 09 is blank (many Hyundai/Kia, older PSA/Renault):
+   UDS F190, KWP local id 90, and mode 09 sent physically */
+const VINREQ=[['22F190',[0x62,0xF1,0x90]],['1A90',[0x5A,0x90]],['0902',[0x49,0x02,0x01]]];
+async function vinHere(reqs=VINREQ){for(const [r,p] of reqs){let ms=[];try{ms=await elm.req(r,4000)}catch(e){continue}
+  const m=ms.find(m=>p.every((x,i)=>m[i]===x));if(m){const v=validVin(m.slice(p.length));if(v)return v;log('VIN answer to',r,'is not a valid VIN:',hex(m.slice(p.length)))}}
+ return null}
 async function ecuVin(){if(!elm.can)return null;
- try{for(const c of ['ATSH7E0','ATCRA7E8','ATFCSH7E0','ATFCSD300000','ATFCSM1'])await elm.at(c);
-  for(const [r,p] of [['22F190',[0x62,0xF1,0x90]],['1A90',[0x5A,0x90]]]){const m=(await elm.req(r,4000)).find(m=>p.every((x,i)=>m[i]===x));
-   if(m){const s=String.fromCharCode(...m.slice(p.length)).replace(/[^A-HJ-NPR-Z0-9]/gi,'').toUpperCase();if(s.length>=17&&!/^(.)\1+$/.test(s))return s.slice(-17)}}}
+ try{for(const [tx,rx] of [['7E0','7E8'],['7E1','7E9']]){for(const c of ['ATSH'+tx,'ATCRA'+rx,'ATFCSH'+tx,'ATFCSD300000','ATFCSM1'])await elm.at(c);const v=await vinHere();if(v)return v}}
  catch(e){log('!',e.message)}finally{await modClose()}return null}
+/* VIN found later (in a module during a scan, or typed in) */
+function setVin(v,src){const old=foundKey(),f=loadFound(),cm=curModel(),ce=$('engine').value;
+ Object.assign(R.car,carInfo(v),{vinSource:src});if(cm&&!choice())try{localStorage.setItem(carKey(),JSON.stringify({m:cm[0]+'|'+cm[1],e:ce}))}catch(e){}if(f.length)try{localStorage.setItem(foundKey(),JSON.stringify(f));localStorage.removeItem(old)}catch(e){}
+ for(const [k,b] of Object.entries(BRANDS))if(b.wmi.includes(v.slice(0,3))&&$('brand').value!==k){$('brand').value=k;R.car.brand=k}
+ $('sVin').textContent=v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:'')+' ('+src+')';log('VIN',v,'from',src);fillModels()}
+function enterVin(){const cur=R.car.vin||'',v=(prompt('Vehicle VIN (17 characters, from the windscreen corner, the door pillar sticker or the registration papers):',cur)||'').trim().toUpperCase().replace(/[\s-]/g,'');
+ if(!v)return;const ok=validVin(asc(v));if(!ok){alert('That is not a valid 17-character VIN (letters I, O and Q are never used).');return}
+ try{localStorage.setItem('td-vin-entered',JSON.stringify({vin:ok,brand:$('brand').value}))}catch(e){}setVin(ok,'entered by you')}
 /* does anything answer at the current address? tester present, then default session */
 async function alive(){
  const s=await elm.req('1003',2500);if(s.some(m=>m[0]===0x50||(m[0]===0x7F&&m[1]===0x10)))return true;
@@ -393,11 +409,12 @@ async function connect(demo){
   $('sAd').textContent=elm.id||'?';await vread();$('sP').textContent=PROTO[elm.protocol]||elm.protocol;
   let v=await vin(),vinSrc='OBD',guess=null;
   if(!v){setState('VIN not reported, asking the engine module…');v=await ecuVin();vinSrc='engine module'}
+  if(!v){let e=null;try{e=JSON.parse(localStorage.getItem('td-vin-entered')||'null')}catch(_){}if(e&&e.vin&&(!e.brand||e.brand===$('brand').value)){v=e.vin;vinSrc='entered by you earlier: tap VIN to change'}}
   if(v){for(const [k,b] of Object.entries(BRANDS))if(b.wmi.includes(v.slice(0,3)))$('brand').value=k}
   else{setState('VIN not reported, identifying the brand from its modules…');guess=await fingerprint();if(guess)$('brand').value=guess.k}
   try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}
   R={car:{...carInfo(v),vinSource:v?vinSrc:null,brandGuess:guess,adapter:elm.id,voltage:R.car.voltage,vRaw:R.car.vRaw,protocol:PROTO[elm.protocol]||elm.protocol,brand:$('brand').value,connected:new Date().toISOString()},obd:null,modules:{},live:[],lastLive:{}};
-  $('sVin').textContent=v?v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:''):guess?'not reported · looks like '+BRANDS[guess.k].name:'not reported';
+  $('sVin').textContent=v?v+(WMI[v.slice(0,3)]?' · '+WMI[v.slice(0,3)]:'')+(vinSrc!=='OBD'?' ('+vinSrc+')':''):(guess?'not reported · looks like '+BRANDS[guess.k].name:'not reported')+' · tap to enter';
   try{const d=find(await elm.req('0101'),[0x41,1]);if(d&&d.length>1)R.car.fuel=d[1]&8?'diesel':'petrol'}catch(e){}
   sup=await supported();$('liveInfo').textContent=sup.size+' live values supported by this car.';G=[];stats={};renderPick();
   fillModels();fillMods();enable(true);setState('Connected to '+name,'on');renderGrid({})}
@@ -553,7 +570,8 @@ async function clearModule(){let m;try{m=curMod()}catch(e){$('psaOut').innerHTML
 async function scanList(mods,o,title){const rows=[];
  for(const [i,[n,tx,rx]] of mods.entries()){if(stopFind)break;o.innerHTML=`<p class="note">Reading ${i+1}/${mods.length}: ${esc(n)}…</p>`+rows.join('');
   try{const kind=await modOpen(tx,rx);
-  if(!kind)R.modules[n]={tx,rx,present:false};else R.modules[n]={tx,rx,kind,present:true,ident:R.modules[n]?.ident||{},dtcs:await modDtcs(kind),time:new Date().toISOString()}}
+  if(!kind)R.modules[n]={tx,rx,present:false};else{R.modules[n]={tx,rx,kind,present:true,ident:R.modules[n]?.ident||{},dtcs:await modDtcs(kind),time:new Date().toISOString()};
+   if(!R.car.vin||/entered/.test(R.car.vinSource||'')){const v=await vinHere(kind==='KWP2000'?[VINREQ[1]]:VINREQ.slice(0,2));if(v&&v!==R.car.vin)setVin(v,n)}}}
   catch(e){log('!',n,e.message);R.modules[n]={tx,rx,present:false,error:e.message}}
   const m=R.modules[n],bad=m.present&&m.dtcs.some(isFault);
   rows.push(`<div class="cell"><span>${esc(n)}</span><b style="color:${!m.present?'var(--mute)':bad?'var(--bad)':'var(--ok)'}">${esc(modSummary(m))}</b></div>${m.present&&m.dtcs.length?codeTable(m.dtcs,true):''}`)}
@@ -568,7 +586,7 @@ function saveFound(f){try{localStorage.setItem(foundKey(),JSON.stringify(f))}cat
 /* modules for the chosen model: K-line list on older cars, EV units only on electrified ones */
 const kModel=()=>{const m=curModel();return!!(m&&m[7]==='kline'&&brand().kline)};
 function modList(){const b=brand(),m=curModel(),fuel=m?fuelOf($('engine').value||''):'ev';let ms=b.mods;
- if(kModel())ms=[...ms.filter(x=>/^(Engine|Gearbox)/.test(x[0])),...b.kline];
+ if(kModel())ms=[...ms,...b.kline];
  if(fuel!=='ev'&&fuel!=='hybrid')ms=ms.filter(x=>!/^EV /.test(x[0]));return ms}
 function allMods(){const base=modList(),f=loadFound();return[...base,...f.filter(x=>!base.some(b=>b[1]===x[1]))]}
 const candidates=()=>CAT.candidates($('brand').value);
@@ -594,7 +612,7 @@ async function discover(progress){const found=[],list=candidates(),ext=!!brand()
     if(ext?await alive():await aliveFrom(h3(rx)))found.push({tx:a,rx:h3(rx)})}
    catch(e){log('! skip',h3(tx),e.message)}}}
  finally{elm.ext=null;for(const c of [...(ext?['ATCEA','ATFCSM0']:[]),'ATH0','ATCRA','ATAT1','ATST32','ATSH7DF'])try{await elm.at(c)}catch(e){}}
- if(!stopFind&&kModel())found.push(...await kDiscover(progress));
+ if(!stopFind&&brand().kline&&(kModel()||found.filter(f=>!/^7E[0-7]$/.test(f.tx)).length===0)){log('searching the K-line too',kModel()?'(older model)':'(only engine/gearbox answered on CAN)');found.push(...await kDiscover(progress))}
  return found}
 async function findCore(status){let canN=0;const found=await discover((tx,n,i,t)=>{if(typeof tx==='string')status(`Searching K-line addresses (pin 7): ${Math.round(100*i/t)}% (${tx})… ${canN+n} found so far. Older Kia/Hyundai units (airbag, ABS, 4WD) live here; this takes a few minutes.`);else{canN=n;status(`Searching CAN addresses: ${Math.round(100*i/t)}% (${brand().ext?hx(tx):h3(tx)})… ${n} found so far. Engine running wakes the most modules; this takes 2–3 minutes.`)}});
  if(stopFind&&!found.length)return[];
@@ -695,7 +713,7 @@ function analyse(){const A=[],add=(level,title,text)=>A.push({level,title,text})
   if(untested)add('info',`${untested} self-tests not run yet`,'Modules list every check they can run. These have not completed since the last clear or during this drive, so they are not faults. This is normal after a battery disconnect, a flat battery or a code clear.');
   const knock=all.filter(r=>r.code[0]==='U'||[0x16,0x1C,0x87,0x88].includes(r.ftb)).length;
   if(knock>=2&&v<12.4)add('warn','Possibly caused by the low battery',`${knock} communication or voltage faults together with a low battery. Charge the battery, clear the codes, drive, and re-scan before replacing parts.`);
-  if(silent.length)add('info','Modules that did not answer',silent.join(', ')+'. Not fitted on this car, or the module uses other CAN IDs: use “Find all modules” to search every address.'+($('brand').value==='kia'&&!kModel()&&mods.filter(([,m])=>m.present).length<=2?' Only the engine answered: on Kia/Hyundai built before about 2010 (Sorento BL, Sportage KM, Santa Fe CM, Tucson JM…) the airbag, ABS and body units are on the K-line, not CAN. Pick the model in the Service tab, then scan again.':''));
+  if(silent.length)add('info','Modules that did not answer',silent.join(', ')+'. Not fitted on this car, or the module uses other CAN IDs: use “Find all modules” to search every address.'+($('brand').value==='kia'&&!kModel()&&mods.filter(([,m])=>m.present).length<=2?' Only the engine answered: on Kia/Hyundai built before about 2011 the airbag, ABS and body units are on the K-line (pin 7), not CAN. Use “Find all modules” (it searches the K-line too) or pick the model in the Service tab.':''));
   const kq=mods.filter(([,m])=>!m.present&&m.tx&&m.tx[0]==='K');if(kq.length&&kq.length===mods.filter(([,m])=>m.tx&&m.tx[0]==='K').length)add('warn','No K-line module answered','None of the K-line units ('+kq.map(([n])=>n).join(', ')+') answered. Ignition on? If the Adapter log shows “BUS INIT: ERROR” for every address, the adapter in ELM327 mode is not driving the K-line (pin 7): use the ThinkDiag app’s own Kia software for those units, or a K-line (KKL/ELM327 with K-line) cable.')}
  if(R.live.length>5){const g=p=>R.live.map(s=>s.p[p]).filter(x=>x!=null),avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
   const ct=g(5);if(ct.length){const m=Math.max(...ct);m>110?add('bad','Engine overheating',`Coolant reached ${m} °C.`):m>=80?add('ok','Engine reaches working temperature',`Coolant reached ${m} °C.`):add('info','Engine not warm yet',`Coolant peaked at ${m} °C. If it stays under 75 °C after 15 minutes of driving, suspect the thermostat.`)}
@@ -839,6 +857,7 @@ $('bFind').onclick=findModules;$('bFull').onclick=fullCheck;$('bClearAll').oncli
 $('bCalReset').onclick=()=>{try{localStorage.removeItem('td-voff')}catch(e){}if(elm)vread();repNote('Voltage correction removed.')};
 $('bCodes').onclick=readCodes;$('bPsa').onclick=readModule;$('bModClear').onclick=clearModule;$('bScan').onclick=scanAll;
 $('psaMod').onchange=()=>{$('cTx').hidden=$('cRx').hidden=$('psaMod').value!=='c'};
+$('vinBox').onclick=enterVin;
 $('brand').onchange=()=>{R.modules={};fillMods();fillModels();try{localStorage.setItem('td-brand',$('brand').value)}catch(e){}};$('bProbe').onclick=()=>probe().catch(e=>log('!',e.message));
 $('bClear').onclick=async()=>{if(!await ask('Clear trouble codes?','This erases stored codes and resets readiness monitors. Engine off, ignition on. Fix the cause first or the light returns.'))return;try{const ok=(await elm.req('04',10000)).some(m=>m[0]===0x44);$('mil').textContent=ok?'Codes cleared.':'The car did not confirm the clear.';if(ok)readCodes()}catch(e){$('mil').textContent=e.message}};
 $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);$('bCopy').textContent='Copied'}catch(e){$('bCopy').textContent='Copy failed'}setTimeout(()=>$('bCopy').textContent='Copy log',1500)};

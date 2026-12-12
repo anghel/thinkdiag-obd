@@ -56,6 +56,16 @@ engine is on CAN; airbag, ABS/ESP, 4WD (TOD), immobiliser and body units speak K
   an extra module (the “Module 7E7” copy of the engine). Saved search results from before were dropped.
 - A VIN of one repeated character (e.g. `UUUUUUUUUUUUUUUUU`) is treated as no VIN.
 
+- All older Kia/Hyundai generations in the catalogue are tagged (Picanto SA, Rio JB, cee'd ED, Carens UN,
+  Magentis MG, Soul AM, Opirus GH, Sportage KM, Sorento BL, Carnival VQ, Getz, i10 PA, Accent MC, Elantra HD,
+  i30 FD, Sonata NF, Tucson JM, Santa Fe CM). For any other Kia/Hyundai, “Find all modules” searches the K-line
+  automatically when only the engine/gearbox answers on CAN.
+
+VIN: many Kia/Hyundai engine units have no VIN written and answer mode 09 with filler (0x55 = “U”), which the
+app used to accept. Now a VIN must be 17 valid characters; otherwise the app asks the engine and gearbox
+(UDS F190, KWP 1A90, physical mode 09), then every module during a scan, and the VIN can be typed in by
+tapping it in the status bar (remembered for that brand).
+
 Open question: whether the ThinkDiag in ELM327 mode drives the K-line at all. If every K-line address logs
 `BUS INIT: ERROR`, it does not, and those units need the ThinkDiag app or a K-line cable.
 
