@@ -23,9 +23,29 @@ Close the ThinkDiag app first – the dongle accepts one Bluetooth connection at
 
 ## Older Kia/Hyundai (Sorento BL and similar, about 2002–2010)
 
-Choose the model in the **Service** tab first. The Modules tab then tries the airbag, ABS/ESP, 4WD,
-immobiliser and body units over KWP2000 on the K-line (OBD pin 7), and **Find all modules** searches every
-K-line address as well as CAN. Do it with the ignition on (engine running wakes the most units).
+Choose the model in the **Service** tab first. The Modules tab then tries the older units over KWP2000 on the
+K-line, and **Find all modules** searches every K-line address as well as CAN. Do it with the ignition on
+(engine running wakes the most units).
+
+In ELM327 mode the ThinkDiag only uses the K-line on OBD pin 7. For the Sorento BL the module list uses the
+addresses and pins from the official ThinkDiag Kia software (`kia_decode/`):
+
+| Unit | K-line address | OBD pin |
+|---|---|---|
+| Engine | 12 (2.5 CRDi, 2.4, 3.5 V6) / 11 (3.3/3.8 V6, 2007+) | 7 |
+| Gearbox (TCM) | 18 | 7 |
+| 4WD / TOD, 2007+ | 19 | 7 |
+| Immobiliser | engine unit's address | 7 |
+| 4WD / TOD-Auto, 2002–2006 | 19 | 6, then 14 |
+| ABS / ESP | 20 (2007+) / 28 (2002–2006) | 8 |
+| Airbag | 58 | 12 |
+| Body control, climate | 40, 98 | 12 |
+| Power steering | E9 | 9, then 8 |
+| TPMS | 60 | 8 |
+| Fuel-fired heater | 01 | 12 (11 on 2004–2006) |
+
+Units on pins other than 7 are shown as “not reachable” and skipped: the official app switches the
+adapter's pin itself, which this app cannot do over ELM327.
 
 ## Caveat
 

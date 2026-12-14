@@ -3,9 +3,12 @@
      mods: [name, request id, response id, unconfirmed?]
        11-bit CAN ids as 3 hex digits; BMW/MINI use extended addressing: tester 6F1,
        module address as 2 hex digits, reply id 6xx.
-     kline (optional): K-line modules [name, 'K' + ISO 14230 address, 'KWP', unconfirmed?]
-       used instead of the CAN body modules for models tagged 'kline'.
-   MODELS: per brand, [model, generation, years, platform, reach, engines, note, 'kline'?, 'pin12'? (airbag on its own K-line, OBD pin 12)]
+     kline (optional): K-line modules [name, 'K' + ISO 14230 address, 'KWP', unconfirmed?, pins?]
+       used instead of the CAN body modules for models tagged 'kline'. pins: OBD pins the unit's
+       K-line is on (default [7]). In ELM327 mode the ThinkDiag only uses the K-line on pin 7.
+   MODELS: per brand, [model, generation, years, platform, reach, engines, note, 'kline'?, extra?]
+     extra: 'pin12' (airbag on its own K-line, OBD pin 12) or the model's own K-line module list
+            (same layout as kline), used instead of the brand's generic one.
      reach  F = UDS/KWP on CAN at the OBD socket: engine and most modules readable
             P = partial: engine (and some units) readable, others use a bus or protocol
                 this adapter mode cannot reach (VW TP2.0, Ford MS-CAN, BMW K-line)
@@ -16,6 +19,18 @@
    the ELM327 extended-addressing example by Quantex. Entries marked unconfirmed (4th
    field = 1) still need a log from a real car. */
 window.CAT = (() => {
+/* Kia Sorento BL (2002–2010): K-line units with the ISO 14230 address and OBD pins from the official
+   ThinkDiag Kia software (V10.86 vehicle data: SYSTEMDATA.BIN comm blocks). All KWP2000 at 10400 baud,
+   tester F1. Immobiliser: answers at the engine unit's address (11 or 12) on pin 7; on 2002–2006
+   petrol cars it uses address EA with tester EB, which this app does not send. */
+const KIA_BL_KLINE = [
+ ['Engine, K-line (2.5 CRDi, 2.4, 3.5 V6)', 'K12', 'KWP', 0, [7]], ['Engine, K-line (3.3/3.8 V6, 2007+)', 'K11', 'KWP', 0, [7]],
+ ['Gearbox (TCM), K-line', 'K18', 'KWP', 0, [7]], ['4WD / transfer case (TOD), 2007+', 'K19', 'KWP', 0, [7]],
+ ['4WD / transfer case (TOD-Auto), 2002–2006', 'K19', 'KWP', 0, [6, 14]],
+ ['ABS / ESP, 2007+', 'K20', 'KWP', 0, [8]], ['ABS, 2002–2006', 'K28', 'KWP', 0, [8]],
+ ['Airbag (SRS / ACU)', 'K58', 'KWP', 0, [12]], ['Body control (BCM)', 'K40', 'KWP', 0, [12]],
+ ['Climate control', 'K98', 'KWP', 0, [12]], ['Power steering (EPS)', 'KE9', 'KWP', 0, [9, 8]],
+ ['Tyre pressure (TPMS)', 'K60', 'KWP', 0, [8]], ['Fuel-fired heater (diesel)', 'K01', 'KWP', 0, [12, 11]]];
 const BRANDS = {
  psa: {name: 'Peugeot / Citroën / DS / Opel (PSA)', short: 'PSA', kwp: '10C0',
   wmi: ['VF3', 'VR3', 'VF7', 'VR7', 'VXK', '8AD', '9V8', 'VR1', 'W0V'],
@@ -210,7 +225,7 @@ const MODELS = {
   ['Kia Sportage', 'NQ5', '2021–', 'N3', 'F', KIAENG],
   ['Kia Niro', 'DE', '2016–2022', 'Hyundai-Kia', 'F', 'Hybrid, plug-in hybrid (1.6 GDi), Electric'],
   ['Kia Niro', 'SG2', '2022–', 'K3', 'F', 'Hybrid, plug-in hybrid (1.6 GDi), Electric'],
-  ['Kia Sorento', 'BL', '2002–2009', 'Hyundai-Kia', 'P', '2.5 CRDi (D4CB), 2.4 MPi (G4JS), 3.3 V6 (G6DB), 3.5 V6 (G6CU), 3.8 V6 (G6DA)', 'Engine on CAN (2007+ facelift) or K-line; ABS/ESP, 4WD, immobiliser and body units on the K-line (pin 7). The airbag unit has its own K-line on pin 12: fit a pin 12 → pin 7 lead (the app explains it) to read it. The app tries them over KWP2000; “Find all modules” searches every K-line address.', 'kline', 'pin12'],
+  ['Kia Sorento', 'BL', '2002–2009', 'Hyundai-Kia', 'P', '2.5 CRDi (D4CB), 2.4 MPi (G4JS), 3.3 V6 (G6DB), 3.5 V6 (G6CU), 3.8 V6 (G6DA)', 'Engine on CAN (2007+ facelift) or K-line. On the K-line at OBD pin 7 (read by this app): engine (address 11/12), gearbox (18), 4WD/TOD 2007+ (19) and the immobiliser. On other OBD pins, which the ThinkDiag in ELM327 mode does not use: airbag 12, ABS/ESP 8, body/climate 12, power steering 9 or 8, TPMS 8, 2002–2006 TOD-Auto 6/14. Addresses and pins from the official ThinkDiag Kia software.', 'kline', KIA_BL_KLINE],
   ['Kia Sorento', 'XM', '2009–2014', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sorento', 'UM', '2014–2020', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sorento', 'MQ4', '2020–', 'N3', 'F', KIAENG],
