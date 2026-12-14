@@ -2,3 +2,7 @@
 __pycache__/
 *.csv
 reports/
+
+# Decompiled vehicle libraries and local decode tools (not for the repo)
+com.us.thinkdiag.plus/
+kia_decode/
