@@ -5,7 +5,7 @@
        module address as 2 hex digits, reply id 6xx.
      kline (optional): K-line modules [name, 'K' + ISO 14230 address, 'KWP', unconfirmed?]
        used instead of the CAN body modules for models tagged 'kline'.
-   MODELS: per brand, [model, generation, years, platform, reach, engines, note, 'kline'?]
+   MODELS: per brand, [model, generation, years, platform, reach, engines, note, 'kline'?, 'pin12'? (airbag on its own K-line, OBD pin 12)]
      reach  F = UDS/KWP on CAN at the OBD socket: engine and most modules readable
             P = partial: engine (and some units) readable, others use a bus or protocol
                 this adapter mode cannot reach (VW TP2.0, Ford MS-CAN, BMW K-line)
@@ -210,7 +210,7 @@ const MODELS = {
   ['Kia Sportage', 'NQ5', '2021–', 'N3', 'F', KIAENG],
   ['Kia Niro', 'DE', '2016–2022', 'Hyundai-Kia', 'F', 'Hybrid, plug-in hybrid (1.6 GDi), Electric'],
   ['Kia Niro', 'SG2', '2022–', 'K3', 'F', 'Hybrid, plug-in hybrid (1.6 GDi), Electric'],
-  ['Kia Sorento', 'BL', '2002–2009', 'Hyundai-Kia', 'P', '2.5 CRDi (D4CB), 2.4 MPi (G4JS), 3.3 V6 (G6DB), 3.5 V6 (G6CU), 3.8 V6 (G6DA)', 'Engine on CAN (2007+ facelift) or K-line; airbag, ABS/ESP, 4WD, immobiliser and body units on the K-line (pin 7). The app tries them over KWP2000; “Find all modules” searches every K-line address.', 'kline'],
+  ['Kia Sorento', 'BL', '2002–2009', 'Hyundai-Kia', 'P', '2.5 CRDi (D4CB), 2.4 MPi (G4JS), 3.3 V6 (G6DB), 3.5 V6 (G6CU), 3.8 V6 (G6DA)', 'Engine on CAN (2007+ facelift) or K-line; ABS/ESP, 4WD, immobiliser and body units on the K-line (pin 7). The airbag unit has its own K-line on pin 12: fit a pin 12 → pin 7 lead (the app explains it) to read it. The app tries them over KWP2000; “Find all modules” searches every K-line address.', 'kline', 'pin12'],
   ['Kia Sorento', 'XM', '2009–2014', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sorento', 'UM', '2014–2020', 'Hyundai-Kia', 'F', KIAENG],
   ['Kia Sorento', 'MQ4', '2020–', 'N3', 'F', KIAENG],

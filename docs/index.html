@@ -130,6 +130,7 @@ fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
   <section id="t-psa" hidden>
     <div class="bar">
       <select id="psaMod" aria-label="Module"></select>
+      <label id="p12L" hidden title="Older Kia/Hyundai (e.g. Sorento BL): the airbag unit has its own K-line on OBD pin 12"><input type="checkbox" id="pin12"> Airbag on OBD pin 12</label>
       <input id="cTx" placeholder="tx id, e.g. 6A8" size="7" hidden aria-label="Request CAN id">
       <input id="cRx" placeholder="rx id, e.g. 688" size="7" hidden aria-label="Response CAN id">
     </div>
@@ -387,7 +388,7 @@ const WMI={KNA:'Kia',KNE:'Kia',U5Y:'Kia',U6Y:'Kia',KNB:'Kia',KND:'Kia',KMH:'Hyun
 /* name, request id, response id, unconfirmed? (see catalog.js) */
 const BRANDS=CAT.BRANDS;
 const brand=()=>BRANDS[$('brand').value];
-function fillMods(){$('psaMod').innerHTML=allMods().map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1][0]==='K'?'K-line '+m[1].slice(1):m[1]+'/'+m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true;$('cTx').placeholder=brand().ext?'address, e.g. 12':'tx id, e.g. 6A8'}
+function fillMods(){syncP12();$('psaMod').innerHTML=allMods().map((m,i)=>`<option value="${i}">${esc(m[0])} (${m[1][0]==='K'?'K-line '+m[1].slice(1)+(isP12(m)?' · pin 12':''):m[1]+'/'+m[2]})${m[3]?' ?':''}</option>`).join('')+'<option value="c">Custom CAN ids…</option>';$('cTx').hidden=$('cRx').hidden=true;$('cTx').placeholder=brand().ext?'address, e.g. 12':'tx id, e.g. 6A8'}
 
 /* ---------- gauges ---------- */
 function gauge(el,label,max,step,unit){const R=100,cx=120,cy=118,a0=-225,a1=45,pt=(a,r)=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)];
@@ -518,15 +519,25 @@ function curMod(){const v=$('psaMod').value;if(v==='c'){const tx=$('cTx').value.
    Header 81 <address> F1 (physical addressing, tester F1); ATKW0 accepts the non-standard
    key bytes some airbag units send; ATWM keeps the session alive with tester-present. */
 async function kOpen(a,slow){const first=!elm.kline;if(first)elm.kPrev=elm.protocol;elm.kline=a;
- for(const sl of slow?[false,true]:[false]){const p=sl?'4':'5';
+ for(const [sl,p] of slow?[[false,'5'],[true,'4'],[true,'3']]:[[false,'5']]){
   if(first||elm.protocol!==p){await elm.at('ATSP'+p);elm.protocol=p;for(const c of ['ATKW0','ATAT1','ATST64'])await elm.at(c)}
   for(const c of ['ATIIA'+a,'ATSH81'+a+'F1','ATWM81'+a+'F13E'])await elm.at(c);
   let init='';try{init=(await elm.at(sl?'ATSI':'ATFI',sl?9000:5000)).toUpperCase()}catch(e){log('!',e.message)}
-  if(/ERROR|UNABLE/.test(init)){log('K-line',a,sl?'5-baud':'fast','init failed');continue}
+  if(/ERROR|UNABLE/.test(init)){log('K-line',a,sl?'5-baud ('+(p==='3'?'ISO 9141':'KWP')+')':'fast','init failed');continue}
   for(const [r,pos] of [['1081',0x50],['3E01',0x7E],['1A80',0x5A]]){let ms=[];try{ms=await elm.req(r,3000)}catch(e){log('!',e.message);break}
    if(ms.some(m=>m[0]===pos||m[0]===0x7F)){let kw='';try{kw=await elm.at('ATKW')}catch(e){}log('K-line module at',a,sl?'(5-baud init)':'(fast init)',kw?'key bytes '+kw:'');return'KWP2000'}}}
  return null}
-async function modOpen(tx,rx){if(tx[0]==='K')return kOpen(tx.slice(1),true);
+/* Older Kia/Hyundai (e.g. Sorento BL): the airbag unit has its own K-line on OBD pin 12.
+   In ELM327 mode the ThinkDiag only uses the K-line on pin 7 and has no command to switch pins,
+   so pin 12 is reached with a lead that joins car pin 12 to the adapter's pin 7. */
+const pin12=()=>$('brand').value==='kia'&&$('pin12').checked;
+const isP12=m=>pin12()&&m[1][0]==='K'&&/airbag|SRS/i.test(m[0]);
+let p12=null;
+function syncP12(){const kia=$('brand').value==='kia';$('p12L').hidden=!kia;if(!kia)return;let v=null;try{v=localStorage.getItem('td-pin12-'+(R.car.vin||$('model').value))}catch(e){}const m=curModel();$('pin12').checked=v!=null?v==='1':!!(m&&m[8]==='pin12')}
+async function p12Ready(){if(p12!=null)return p12;
+ p12=await ask('Airbag is on OBD pin 12','On this car the airbag unit talks on its own K-line, OBD pin 12. In this mode the ThinkDiag reads the K-line on pin 7 only (the official ThinkDiag app switches pins inside the adapter; this app cannot). To read the airbag, fit a pin 12 → pin 7 lead: an OBD breakout box or Y-lead with car pin 12 wired to the adapter\'s pin 7, and pins 4, 5, 6, 14 and 16 passed straight through. If the engine also uses pin 7 (most petrol cars before the 2007 facelift), leave car pin 7 unconnected while the lead is fitted. Ignition on, engine off. Without the lead, read and clear the airbag with the official ThinkDiag app (Kia/Hyundai software), which switches the adapter to pin 12 itself.','Lead fitted, continue','Skip the airbag');
+ log(p12?'pin 12 → 7 lead fitted: reading the airbag over it':'airbag on pin 12 skipped: no pin 12 → 7 lead');return p12}
+async function modOpen(tx,rx){if(tx[0]==='K'){const m=allMods().find(x=>x[1]===tx);if(m&&isP12(m)&&!await p12Ready())return null;return kOpen(tx.slice(1),true)}
  if(elm.kline)await kClose();if(!elm.can){await elm.at('ATSP6');elm.protocol='6'}
  if(tx.length===2){for(const c of ['ATSH6F1','ATCEA'+tx,'ATCRA'+rx,'ATFCSH6F1','ATFCSD'+tx+'300000','ATFCSM1','ATSTFF']){const r=await elm.at(c);if(r.includes('?'))throw new Error(`The adapter refused “${c}”: it does not support CAN extended addressing, which BMW/MINI modules need. Generic engine data and codes still work.`)}elm.ext=tx}
  else for(const c of ['ATSH'+tx,'ATCRA'+rx,'ATFCSH'+tx,'ATFCSD300000','ATFCSM1','ATSTFF'])await elm.at(c);
@@ -556,7 +567,7 @@ const showTab=t=>document.querySelector(`[data-t=${t}]`).click();
 async function withMod(fn){if(busy)return;busy=true;const o=$('psaOut');try{if(live)$('bLive').click();await fn(o)}catch(e){o.innerHTML=`<p class="note">${esc(e.message)}</p>`}finally{await modClose();busy=false}}
 const modSummary=m=>{if(!m.present)return m.error?'timed out':'no reply';if(m.unread)return'answers · codes not readable';const f=m.dtcs.filter(isFault).length,u=m.dtcs.length-f;return f?`${f} fault${f>1?'s':''}`:u?'OK · '+u+' not tested':'OK'};
 const readModule=()=>withMod(async o=>{const [n,tx,rx]=curMod();o.innerHTML=`<p class="note">Opening ${esc(n)}…</p>`;
- const kind=await modOpen(tx,rx);if(!kind){R.modules[n]={tx,rx,present:false};o.innerHTML=`<p class="note">${esc(n)}: no reply at ${tx}/${rx}. Not fitted, wrong car brand selected, or other IDs on this model: try Find all modules.</p>`;return}
+ const kind=await modOpen(tx,rx);if(!kind){R.modules[n]={tx,rx,present:false};const sk=p12===false&&isP12([n,tx]);o.innerHTML=`<p class="note">${esc(n)}: ${sk?'skipped: this unit is on OBD pin 12, which this app can only reach through a pin 12 → pin 7 lead. Read it with the official ThinkDiag app (Kia/Hyundai software) instead, or fit the lead and read again (untick and tick “Airbag on OBD pin 12” to be asked again).':`no reply at ${tx}/${rx}${isP12([n,tx])?' through the pin 12 lead. Check the lead (car pin 12 to adapter pin 7, car pin 7 unconnected), ignition on, then try Find all modules: the airbag may use another K-line address.':'. Not fitted, wrong car brand selected, or other IDs on this model: try Find all modules.'}`}</p>`;return}
  const id=await modIdent(kind),recs=await modDtcs(kind);R.modules[n]={tx,rx,kind,present:true,ident:Object.fromEntries(id),dtcs:recs,unread:!!recs.unread,time:new Date().toISOString()};
  const snap=await modSnaps(kind,recs);
  o.innerHTML=`<h2>${esc(n)}</h2><p class="note">${tx}/${rx} · ${esc(kind)} · ${esc(modSummary(R.modules[n]))}</p><div class="grid">${id.map(([k,v])=>`<div class="cell"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')||'<p class="note">No identification returned.</p>'}</div><h2>Codes</h2>${recs.unread?'<p class="note">The module answers but refused every read-codes request this app knows (KWP 18, 17, 13). Send the Adapter log so its protocol can be added.</p>':codeTable(recs)}${snap}`});
@@ -629,7 +640,7 @@ async function discover(progress){const found=[],list=candidates(),ext=!!brand()
     if(ext?await alive():await aliveFrom(h3(rx)))found.push({tx:a,rx:h3(rx)})}
    catch(e){log('! skip',h3(tx),e.message)}}}
  finally{elm.ext=null;for(const c of [...(ext?['ATCEA','ATFCSM0']:[]),'ATH0','ATCRA','ATAT1','ATST32','ATSH7DF'])try{await elm.at(c)}catch(e){}}
- if(!stopFind&&brand().kline&&(kModel()||found.filter(f=>!/^7E[0-7]$/.test(f.tx)).length===0)){log('searching the K-line too',kModel()?'(older model)':'(only engine/gearbox answered on CAN)');found.push(...await kDiscover(progress))}
+ if(!stopFind&&brand().kline&&(kModel()||found.filter(f=>!/^7E[0-7]$/.test(f.tx)).length===0)){if(pin12())await p12Ready();log('searching the K-line too',kModel()?'(older model)':'(only engine/gearbox answered on CAN)');found.push(...await kDiscover(progress))}
  return found}
 async function findCore(status){let canN=0;const found=await discover((tx,n,i,t)=>{if(typeof tx==='string')status(`Searching K-line addresses (pin 7): ${Math.round(100*i/t)}% (${tx})… ${canN+n} found so far. Older Kia/Hyundai units (airbag, ABS, 4WD) live here; this takes a few minutes.`);else{canN=n;status(`Searching CAN addresses: ${Math.round(100*i/t)}% (${brand().ext?hx(tx):h3(tx)})… ${n} found so far. Engine running wakes the most modules; this takes 2–3 minutes.`)}});
  if(stopFind&&!found.length)return[];
@@ -811,7 +822,7 @@ function renderCar(){const m=curModel(),o=$('carOut');if(!m){o.innerHTML='<p cla
  <h2>Service functions</h2><p class="note">“Needs a brand tool” functions need security access or manufacturer routines this app does not send, to avoid damaging modules. The official ThinkDiag app (with the reset software for this brand) or a dealer tool can run them.</p>
  <div class="cards">${svc.map(s=>{const h=s.how[k]||s.how._;if(!h)return'';const [hk,hl]=HOW[h[0]];return`<div class="card"><h3>${esc(s.name)} <span class="b ${hk}">${hl}</span></h3><p>${esc(s.when)}</p><p class="how">${esc(h[1])}</p>${h[0]==='app'?`<button data-go="${s.id==='adapt'?'adapt':'live'}">${s.id==='adapt'?'Open the test':'Open Live data'}</button>`:''}</div>`}).join('')}</div>`;
  o.querySelectorAll('[data-go]').forEach(bt=>bt.onclick=()=>{if(bt.dataset.go==='live'){if(!sel.includes(0x7A)){sel=[...sel,0x7A,0x7C].filter(p=>PIDS[p]);saveSel()}showTab('live')}else{showTab('tst');runTest('adapt')}})}
-$('model').onchange=()=>{R.car.modelAuto=false;fillEngines();saveChoice()};$('engine').onchange=()=>{renderCar();saveChoice();fillMods()};
+$('model').onchange=()=>{R.car.modelAuto=false;fillEngines();saveChoice();syncP12();fillMods()};$('pin12').onchange=()=>{try{localStorage.setItem('td-pin12-'+(R.car.vin||$('model').value),$('pin12').checked?'1':'0')}catch(e){}p12=null;fillMods()};$('engine').onchange=()=>{renderCar();saveChoice();fillMods()};
 
 /* ---------- Tests tab ---------- */
 $('testList').innerHTML=CAT.TESTS.map(([id,n,d])=>`<div class="card"><h3>${esc(n)}</h3><p>${esc(d)}</p><button data-t2="${id}">Run</button></div>`).join('');
