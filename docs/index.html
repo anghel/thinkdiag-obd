@@ -84,7 +84,7 @@ fieldset.pick legend{font-size:13px;color:var(--mute);padding:0 4px}
 </head>
 <body>
 <div class="wrap">
-  <h1>ThinkDiag OBD reader</h1>
+  <h1>ThinkDiag OBD reader <span id="ver" style="font-size:.5em;font-weight:400;opacity:.6;vertical-align:middle"></span></h1>
   <p class="sub">For the ThinkDiag TKD01 over Bluetooth: Peugeot/Citroën, VW group, Kia/Hyundai, BMW/MINI, Renault/Dacia and Ford, per module. Chrome on Android, ignition on.</p>
 
   <div class="bar">
@@ -193,6 +193,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const logEl=$('log');
 const APPVER='2026-12-15a';
+try{$('ver').textContent='build '+APPVER}catch(e){}
 const t0log=performance.now();
 const ts=()=>('      +'+((performance.now()-t0log)/1000).toFixed(2)).slice(-8)+' ';
 const log=(...a)=>{const line=a.join(' ');logEl.textContent+=(line.startsWith('---')||line.startsWith('===')?'':ts())+line+'\n';if(logEl.textContent.length>400000)logEl.textContent=logEl.textContent.slice(-300000);logEl.scrollTop=1e9};
